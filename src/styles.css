@@ -893,3 +893,4 @@ button.enc-chip[aria-pressed="true"]{border-color:var(--accent);background:var(-
 .enc-select{width:100%;min-height:56px;padding:12px 44px 12px 16px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23666b69' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 16px center;font:inherit;font-size:17px;font-weight:600;color:var(--ink);-webkit-appearance:none;appearance:none}
 .enc-select:invalid,.enc-select option[value=""]{color:var(--muted)}
 .enc-preg.falta .enc-select{border-color:var(--bad)}
+@media print{.toast{display:none!important}body[data-imp] .intro p{display:none!important}}

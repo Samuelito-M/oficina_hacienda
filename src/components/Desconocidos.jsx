@@ -10,11 +10,13 @@ function Fila({ u, personal, setPersonal }) {
       <b>“{u.texto}”</b> en {u.donde.join(', ')}.
       <select value={destino} onChange={(e) => setDestino(e.target.value)} aria-label={`Quién es ${u.texto}`} className="mini">
         <option value="__nueva">Es una persona nueva</option>
-        {personal.map((p) => (
-          <option key={p.id} value={p.id}>
-            Es {p.nombre} escrito de otra forma
-          </option>
-        ))}
+        {personal
+          .filter((p) => !p.area)
+          .map((p) => (
+            <option key={p.id} value={p.id}>
+              Es {p.nombre} escrito de otra forma
+            </option>
+          ))}
       </select>
       {destino === '__nueva' && <input className="mini" value={nombre} onChange={(e) => setNombre(e.target.value)} aria-label="Nombre como se muestra" />}
       <button

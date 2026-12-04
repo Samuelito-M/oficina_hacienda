@@ -129,3 +129,13 @@ ok(sync.find((p) => p.id === rosa.id).area === 'Cocina' && sync.some((p) => p.id
 }
 ok(P.normalizarPersonal([{ id: 'zz', nombre: 'Zoila', area: 'casas' }]).find((p) => p.id === 'zz').area === '' && P.areaDe({ area: '' }) === 'Casas', 'el área “Casas” es el personal del horario');
 ok(P.nuevaPersonaArea([], 'Ana', 'cocina').area === 'Cocina', 'el nombre del área empieza con mayúscula');
+{
+  const trab = [{ id: 'tania', n: 'Tania', rol: 'aux' }, { id: 'rosaquishpe', n: 'Rosa', area: 'Cocina' }];
+  const e1 = entender('¿qué días trabaja Rosa?', { hoy: new Date(2026, 11, 4), trabajadores: trab, ninos: [] });
+  const r1 = await responder(e1, { hoy: new Date(2026, 11, 4), idioma: 'es', personal: [] });
+  ok(e1.tipo === 'dias_persona' && r1.partes[0].p.includes('Cocina'), 'Sam Jr.: alguien de otra área no está en el horario');
+  const e2 = entender('pon a Rosa en Casa 2 el 15', { hoy: new Date(2026, 11, 4), trabajadores: trab, ninos: [] });
+  ok(!(e2.tipo === 'accion' && e2.accion && e2.accion.persona === 'rosaquishpe') && JSON.stringify(e2).indexOf('rosaquishpe') < 0, 'Sam Jr. no pone en el horario a alguien de otra área');
+  const e3 = entender('¿cuántos días de vacaciones tomó Rosa este año?', { hoy: new Date(2026, 11, 4), trabajadores: trab, ninos: [] });
+  ok(e3.tipo === 'aus_persona' && e3.trabajadores[0].id === 'rosaquishpe', 'Sam Jr. sí responde vacaciones de otra área');
+}

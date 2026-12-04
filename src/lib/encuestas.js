@@ -221,7 +221,8 @@ export async function excelResultados(encuesta, respuestas, JSZip) {
         { t: 'Cuántos', w: 10 },
         { t: '%', w: 8 }
       ],
-      filas: filasResumen
+      filas: filasResumen,
+      filtro: false
     },
     { nombre: 'Respuestas', columnas: cols, filas }
   ];

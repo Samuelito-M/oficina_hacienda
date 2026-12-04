@@ -549,7 +549,7 @@ function Vacaciones({ ctx, personal, setPersonal, onCambio, onCerrar }) {
   const mes = MESES[ctx.mes];
   const mesIni = `${ctx.anio}-${String(ctx.mes + 1).padStart(2, '0')}`;
   const delMes = [];
-  for (const p of personal) for (const x of p.aus || []) if (x.de.slice(0, 7) <= mesIni && x.a.slice(0, 7) >= mesIni) delMes.push({ p, x });
+  for (const p of personal) if (!p.area) for (const x of p.aus || []) if (x.de.slice(0, 7) <= mesIni && x.a.slice(0, 7) >= mesIni) delMes.push({ p, x });
   delMes.sort((q, r) => (q.x.de < r.x.de ? -1 : 1));
   const soloEste = delMes.filter(({ x }) => x.de.slice(0, 7) === mesIni && x.a.slice(0, 7) === mesIni);
   const [confirmar, setConfirmar] = useState(false);

@@ -413,6 +413,12 @@ export function respuestaGuia(a, otros = [], lang = 'es') {
 export async function responder(e, datos) {
   const lang = datos.idioma === 'en' ? 'en' : 'es';
   const T = textos(lang);
+  if (e.tipo === 'dias_persona' && e.trabajadores && e.trabajadores.length === 1 && e.trabajadores[0].area) {
+    const t = e.trabajadores[0];
+    return lang === 'en'
+      ? { partes: [{ p: `**${t.n}** is in **${t.area}**, not in the kids' schedule. I can tell you about their vacations and absences.` }], sugerencias: [`How many vacation days did ${t.n} take this year?`] }
+      : { partes: [{ p: `**${t.n}** es de **${t.area}** y no está en el horario de los niños. Puedo decirte sus vacaciones y faltas.` }], sugerencias: [`¿Cuántos días de vacaciones tomó ${t.n} este año?`] };
+  }
   switch (e.tipo) {
     case 'saludo':
       return { partes: [{ p: T.hola }], sugerencias: T.ejemplos.slice(0, 4) };

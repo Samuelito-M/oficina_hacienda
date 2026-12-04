@@ -6,6 +6,7 @@ import { responder, NECESITA_DATOS } from '../lib/asistente/responder.js';
 import { EJEMPLOS, EJEMPLOS_EN } from '../lib/asistente/guia.js';
 import { plano, idioma as detectar } from '../lib/asistente/texto.js';
 import { normalizarConfig } from '../lib/horarioApp.js';
+import { trabajaEn } from '../lib/personal.js';
 import { COLOR_PUESTO } from '../lib/horarioApp.js';
 import JSZip from 'jszip';
 import * as PDFLib from 'pdf-lib';
@@ -192,7 +193,8 @@ export default function Asistente({ personal, onHorarioApp, irAHorario, onAccion
     const hoy = new Date();
     const mes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
     const [, ninos] = await Promise.all([cache.current.config ? null : horario(mes), cargarNinos()]);
-    return { trabajadores: (cache.current.config || normalizarConfig(null)).personal, ninos };
+    const otras = (personalRef.current || []).filter((p) => p.area && trabajaEn(p, mes)).map((p) => ({ id: p.id, n: p.nombre, area: p.area }));
+    return { trabajadores: [...(cache.current.config || normalizarConfig(null)).personal, ...otras], ninos };
   };
 
   const preguntar = async (q) => {

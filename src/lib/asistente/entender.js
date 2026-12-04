@@ -101,9 +101,10 @@ export function entender(texto, { hoy = new Date(), trabajadores = [], ninos = [
   if (exacto) return { tipo: 'guia', articulo: exacto, otros: [] };
   const enc = pideEncuesta(texto);
   if (enc) return { tipo: 'encuesta', ...enc, fechas: null, casa: '', trabajadores: [], ninos: [] };
-  const accion = entenderAccion(texto, { trabajadores });
+  const deCasas = trabajadores.filter((t) => !t.area);
+  const accion = entenderAccion(texto, { trabajadores: deCasas });
   if (accion) return { tipo: 'accion', accion, texto, fechas: null, casa: '', trabajadores: [], ninos: [] };
-  if (pareceOrden(texto, { trabajadores })) return { tipo: 'accion', accion: { tipo: 'no-entendi' }, texto, fechas: null, casa: '', trabajadores: [], ninos: [] };
+  if (pareceOrden(texto, { trabajadores: deCasas })) return { tipo: 'accion', accion: { tipo: 'no-entendi' }, texto, fechas: null, casa: '', trabajadores: [], ninos: [] };
   let fechas = leerFechas(texto, hoy, idioma);
   if (/\bcuant|\bhow many\b|\bconteo\b|\bweekend count\b/i.test(plano(texto)) && /\bfin(es)? de semana\b|\bfindes?\b|\bweekends?\b/i.test(String(texto).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) {
     fechas = leerFechas(String(texto).replace(/\bfin(es)? de semana\b|\bfindes?\b|\bweekends?\b/gi, ' '), hoy, idioma);
