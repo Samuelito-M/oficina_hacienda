@@ -1,4 +1,4 @@
-const VERSION = 8;
+const VERSION = 9;
 const HOJA = 'Ninos';
 const HOJA_FOTOS = 'Fotos';
 const HOJA_CASAS = 'Casas';
@@ -19,6 +19,15 @@ const HOJA_CARAS = 'Caras';
 const MAX_FOTO_ALBUM = 9000000;
 const MAX_MINI = 120000;
 const CARAS_POR_NINO = 12;
+const HOJA_ENCUESTAS = 'Encuestas';
+const HOJA_RESPUESTAS = 'Respuestas';
+const MAX_ENCUESTA = 20000;
+const MAX_ENCUESTAS = 200;
+const MAX_RESPUESTAS = 1000;
+const MAX_PREGUNTAS = 30;
+const MAX_OPCIONES = 12;
+const MAX_TEXTO_RESPUESTA = 500;
+const TIPOS_PREGUNTA = ['una', 'varias', 'sino', 'escala', 'texto'];
 
 function doGet() {
   return ContentService.createTextOutput('Oficina Hacienda: servicio activo.');
@@ -38,6 +47,8 @@ function doPost(e) {
 function atender(datos) {
   const accion = String(datos.accion || '');
   if (accion === 'entrar') return entrar(String(datos.clave || ''));
+  if (accion === 'encuestaVer') return encuestaPublica(String(datos.id || ''));
+  if (accion === 'encuestaResponder') return conCandado(function () { return responderEncuesta(datos); });
   if (!tokenValido(String(datos.token || ''))) return { ok: false, error: 'sesion', mensaje: 'Tu sesión venció o la clave cambió. Vuelve a escribir la clave.' };
   if (accion === 'listar') return { ok: true, version: VERSION, ninos: listar(), casas: listarCasas() };
   if (accion === 'guardar') return conCandado(() => ({ ok: true, nino: guardar(datos.nino || {}) }));
@@ -54,6 +65,10 @@ function atender(datos) {
   if (accion === 'personal') return { ok: true, version: VERSION, datos: leerPersonal() };
   if (accion === 'guardarPersonal') return conCandado(() => ({ ok: true, actualizado: guardarPersonal(datos.lista) }));
   if (accion === 'inicio') return { ok: true, version: VERSION, datos: inicio(String(datos.mes || '')) };
+  if (accion === 'encuestas') return { ok: true, version: VERSION, encuestas: listaEncuestas() };
+  if (accion === 'guardarEncuesta') return conCandado(function () { return { ok: true, encuesta: guardarEncuesta(datos.encuesta) }; });
+  if (accion === 'borrarEncuesta') return conCandado(function () { return { ok: borrarEncuesta(String(datos.id || '')) }; });
+  if (accion === 'resultados') return resultadosEncuesta(String(datos.id || ''));
   if (accion === 'albumEstado') return conDrive(() => ({ ok: true, version: VERSION, carpeta: infoCarpeta(), cuentas: cuentasAlbum() }));
   if (accion === 'albumCarpeta') return conCandado(() => conDrive(() => ({ ok: true, carpeta: configurarCarpeta(String(datos.enlace || '')) })));
   if (accion === 'albumSubir') return conCandado(() => conDrive(() => Object.assign({ ok: true }, subirAlAlbum(datos))));
@@ -130,6 +145,9 @@ function conCandado(fn) {
     if (err && err.message === 'nombre') return { ok: false, error: 'Falta el nombre.' };
     if (err && err.message === 'fecha') return { ok: false, error: 'La fecha de cumpleaños no es válida.' };
     if (err && err.message === 'foto') return { ok: false, error: 'La foto no es válida o es muy grande.' };
+    if (err && err.message === 'encuesta') return { ok: false, error: 'La encuesta necesita un título y al menos una pregunta completa.' };
+    if (err && err.message === 'encuesta-grande') return { ok: false, error: 'La encuesta es demasiado larga. Quita algunas preguntas u opciones.' };
+    if (err && err.message === 'muchas-encuestas') return { ok: false, error: 'Hay demasiadas encuestas guardadas. Borra algunas viejas.' };
     return { ok: false, error: 'No se pudo guardar. Intenta otra vez.' };
   } finally {
     lock.releaseLock();
@@ -526,6 +544,8 @@ function limpiarPersona(p) {
   if (!id) return null;
   const alias = Array.isArray(p.alias) ? p.alias.slice(0, 20).map(function (a) { return texto(a, 30); }).filter(String) : [];
   const o = { id: id, nombre: texto(p.nombre, 60) || id, alias: alias, fijo: !!p.fijo, casa: texto(p.casa, 30), completo: texto(p.completo, 120), cedula: String(p.cedula || '').replace(/[^0-9]/g, '').slice(0, 13), hasta: /^20\d\d-\d\d$/.test(String(p.hasta || '')) ? String(p.hasta) : '' };
+  const area = texto(p.area, 40);
+  if (area) o.area = area;
   if (Array.isArray(p.aus)) {
     o.aus = p.aus.slice(-120).map(function (x) {
       if (!x || !/^20\d\d-\d\d-\d\d$/.test(String(x.de || '')) || !/^20\d\d-\d\d-\d\d$/.test(String(x.a || '')) || String(x.a) < String(x.de)) return null;
@@ -973,4 +993,220 @@ function guardarCaras(nuevas) {
     else h.appendRow(fila);
   });
   return n;
+}
+
+
+function hojaEncuestas() {
+  return hojaCon(HOJA_ENCUESTAS, ['id', 'datos', 'actualizado']);
+}
+
+function hojaRespuestas() {
+  return hojaCon(HOJA_RESPUESTAS, ['encuesta', 'fecha', 'persona', 'datos']);
+}
+
+function filasEnc(h, ancho) {
+  const n = h.getLastRow() - 1;
+  if (n < 1) return [];
+  return h.getRange(2, 1, n, ancho).getDisplayValues();
+}
+
+function idEncuesta(v) {
+  const s = String(v || '');
+  return /^e[a-z0-9]{8,24}$/.test(s) ? s : '';
+}
+
+function limpiarEncuesta(e) {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) throw new Error('encuesta');
+  const titulo = texto(e.titulo, 120);
+  if (!titulo) throw new Error('encuesta');
+  const preguntas = (Array.isArray(e.preguntas) ? e.preguntas : []).slice(0, MAX_PREGUNTAS).map(function (p, i) {
+    if (!p || typeof p !== 'object') return null;
+    const tipo = TIPOS_PREGUNTA.indexOf(p.tipo) >= 0 ? p.tipo : 'una';
+    const t = texto(p.texto, 300);
+    if (!t) return null;
+    let opciones = [];
+    if (tipo === 'una' || tipo === 'varias') {
+      const vistas = {};
+      opciones = (Array.isArray(p.opciones) ? p.opciones : []).map(function (o) { return texto(o, 100); }).filter(function (o) {
+        if (!o || vistas[o.toLowerCase()]) return false;
+        vistas[o.toLowerCase()] = true;
+        return true;
+      }).slice(0, MAX_OPCIONES);
+      if (opciones.length < 2) return null;
+    }
+    if (tipo === 'sino') opciones = ['Sí', 'No'];
+    const id = /^p[0-9a-z]{1,12}$/.test(String(p.id || '')) ? String(p.id) : 'p' + (i + 1);
+    return { id: id, tipo: tipo, texto: t, opciones: opciones, obligatoria: p.obligatoria !== false };
+  }).filter(function (p) { return p; });
+  const usados = {};
+  preguntas.forEach(function (p, i) {
+    if (usados[p.id]) p.id = 'p' + (i + 1) + 'x';
+    usados[p.id] = true;
+  });
+  if (!preguntas.length) throw new Error('encuesta');
+  const anonima = e.anonima === true;
+  const vistos = {};
+  const personas = anonima ? [] : (Array.isArray(e.personas) ? e.personas : []).slice(0, MAX_PERSONAL).map(function (x) {
+    if (!x || typeof x !== 'object') return null;
+    const id = texto(x.id, 40);
+    const n = texto(x.n, 60);
+    if (!id || !n || vistos[id]) return null;
+    vistos[id] = true;
+    return { id: id, n: n };
+  }).filter(function (x) { return x; });
+  const cierra = /^20\d\d-\d\d-\d\d$/.test(String(e.cierra || '')) ? String(e.cierra) : '';
+  const estado = ['borrador', 'abierta', 'cerrada'].indexOf(e.estado) >= 0 ? e.estado : 'borrador';
+  return { id: idEncuesta(e.id), titulo: titulo, intro: texto(e.intro, 500), anonima: anonima, personas: personas, cierra: cierra, estado: estado, preguntas: preguntas, creada: texto(e.creada, 30) };
+}
+
+function leerEncuestas() {
+  return filasEnc(hojaEncuestas(), 3).map(function (f) {
+    const d = parsear(f[1]);
+    return d && f[0] ? Object.assign(d, { id: f[0], actualizado: f[2] }) : null;
+  }).filter(function (x) { return x; });
+}
+
+function encuestaPorId(id) {
+  const limpio = idEncuesta(id);
+  if (!limpio) return null;
+  const l = leerEncuestas();
+  for (let i = 0; i < l.length; i++) if (l[i].id === limpio) return l[i];
+  return null;
+}
+
+function estaAbierta(e) {
+  if (!e || e.estado !== 'abierta') return false;
+  if (e.cierra && Date.now() > new Date(e.cierra + 'T23:59:59-05:00').getTime()) return false;
+  return true;
+}
+
+function respuestasDe(id) {
+  return filasEnc(hojaRespuestas(), 4).filter(function (f) { return f[0] === id; }).map(function (f) {
+    return { fecha: f[1], persona: f[2], respuestas: parsear(f[3]) || {} };
+  });
+}
+
+function listaEncuestas() {
+  const cuentas = {};
+  filasEnc(hojaRespuestas(), 1).forEach(function (f) { cuentas[f[0]] = (cuentas[f[0]] || 0) + 1; });
+  return leerEncuestas().map(function (e) {
+    return Object.assign({}, e, { respuestas: cuentas[e.id] || 0, abierta: estaAbierta(e) });
+  });
+}
+
+function guardarEncuesta(e) {
+  const limpia = limpiarEncuesta(e);
+  const h = hojaEncuestas();
+  const filas = filasEnc(h, 3);
+  let i = -1;
+  if (limpia.id) {
+    for (let j = 0; j < filas.length; j++) if (filas[j][0] === limpia.id) i = j;
+  }
+  if (i < 0) {
+    if (filas.length >= MAX_ENCUESTAS) throw new Error('muchas-encuestas');
+    limpia.id = 'e' + Utilities.getUuid().replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 16);
+    limpia.creada = new Date().toISOString();
+  } else {
+    const antes = parsear(filas[i][1]) || {};
+    limpia.creada = antes.creada || limpia.creada || new Date().toISOString();
+  }
+  const id = limpia.id;
+  const datos = Object.assign({}, limpia);
+  delete datos.id;
+  const t = JSON.stringify(datos);
+  if (t.length > MAX_ENCUESTA) throw new Error('encuesta-grande');
+  const ahora = new Date().toISOString();
+  if (i >= 0) h.getRange(i + 2, 1, 1, 3).setValues([[id, t, ahora]]);
+  else h.appendRow([id, t, ahora]);
+  return limpia;
+}
+
+function borrarEncuesta(id) {
+  const limpio = idEncuesta(id);
+  if (!limpio) return false;
+  const h = hojaEncuestas();
+  const filas = filasEnc(h, 1);
+  let borrada = false;
+  for (let j = filas.length - 1; j >= 0; j--) if (filas[j][0] === limpio) {
+    h.deleteRow(j + 2);
+    borrada = true;
+  }
+  const r = hojaRespuestas();
+  const fr = filasEnc(r, 1);
+  for (let j = fr.length - 1; j >= 0; j--) if (fr[j][0] === limpio) r.deleteRow(j + 2);
+  return borrada;
+}
+
+function encuestaPublica(id) {
+  const e = encuestaPorId(id);
+  if (!e) return { ok: false, error: 'no-existe', mensaje: 'Esta encuesta no existe o ya fue borrada.' };
+  if (!estaAbierta(e)) return { ok: false, error: 'cerrada', mensaje: 'Esta encuesta ya está cerrada. ¡Gracias!', titulo: e.titulo };
+  return { ok: true, encuesta: { id: e.id, titulo: e.titulo, intro: e.intro, anonima: e.anonima, cierra: e.cierra, preguntas: e.preguntas, personas: e.anonima ? [] : e.personas } };
+}
+
+function validarRespuestas(e, r) {
+  const out = {};
+  const datos = r && typeof r === 'object' && !Array.isArray(r) ? r : {};
+  for (let i = 0; i < e.preguntas.length; i++) {
+    const p = e.preguntas[i];
+    const v = datos[p.id];
+    let limpio = null;
+    if (p.tipo === 'una' || p.tipo === 'sino') {
+      if (typeof v === 'string' && p.opciones.indexOf(v) >= 0) limpio = v;
+    } else if (p.tipo === 'varias') {
+      if (Array.isArray(v)) {
+        const l = v.filter(function (x, j) { return typeof x === 'string' && p.opciones.indexOf(x) >= 0 && v.indexOf(x) === j; });
+        if (l.length) limpio = l;
+      }
+    } else if (p.tipo === 'escala') {
+      const n = Number(v);
+      if (n === Math.round(n) && n >= 1 && n <= 5) limpio = n;
+    } else if (p.tipo === 'texto') {
+      const t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXTO_RESPUESTA);
+      if (t) limpio = t;
+    }
+    if (limpio === null) {
+      if (p.obligatoria) return { falta: p.id };
+      continue;
+    }
+    out[p.id] = limpio;
+  }
+  return { respuestas: out };
+}
+
+function responderEncuesta(datos) {
+  const cache = CacheService.getScriptCache();
+  const veces = Number(cache.get('encuestas-respuestas') || 0);
+  if (veces >= 120) return { ok: false, error: 'muchas', mensaje: 'Hay muchas respuestas seguidas. Espera unos minutos e intenta otra vez.' };
+  cache.put('encuestas-respuestas', String(veces + 1), 600);
+  const e = encuestaPorId(String(datos.id || ''));
+  if (!e) return { ok: false, error: 'no-existe', mensaje: 'Esta encuesta no existe o ya fue borrada.' };
+  if (!estaAbierta(e)) return { ok: false, error: 'cerrada', mensaje: 'Esta encuesta ya está cerrada. ¡Gracias!' };
+  let persona = '';
+  if (!e.anonima) {
+    persona = String(datos.persona || '');
+    if (!e.personas.some(function (p) { return p.id === persona; })) return { ok: false, error: 'persona', mensaje: 'Escoge tu nombre de la lista.' };
+  }
+  const v = validarRespuestas(e, datos.respuestas);
+  if (v.falta) return { ok: false, error: 'falta', pregunta: v.falta, mensaje: 'Falta responder una pregunta.' };
+  const h = hojaRespuestas();
+  const filas = filasEnc(h, 3);
+  const ahora = new Date().toISOString();
+  const t = JSON.stringify(v.respuestas);
+  if (persona) {
+    for (let j = 0; j < filas.length; j++) if (filas[j][0] === e.id && filas[j][2] === persona) {
+      h.getRange(j + 2, 1, 1, 4).setValues([[e.id, ahora, persona, t]]);
+      return { ok: true, cambiada: true };
+    }
+  }
+  const deEsta = filas.filter(function (f) { return f[0] === e.id; }).length;
+  if (deEsta >= MAX_RESPUESTAS) return { ok: false, error: 'llena', mensaje: 'Esta encuesta ya recibió demasiadas respuestas.' };
+  h.appendRow([e.id, ahora, persona, t]);
+  return { ok: true, cambiada: false };
+}
+
+function resultadosEncuesta(id) {
+  const e = encuestaPorId(id);
+  if (!e) return { ok: false, error: 'no-existe', mensaje: 'Esa encuesta no existe.' };
+  return { ok: true, encuesta: Object.assign({}, e, { abierta: estaAbierta(e) }), respuestas: respuestasDe(e.id) };
 }

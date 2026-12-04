@@ -1,6 +1,7 @@
 import { Component, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import EncuestaPublica from './components/EncuestaPublica.jsx';
 import './styles.css';
 
 class Protector extends Component {
@@ -33,9 +34,7 @@ class Protector extends Component {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <Protector>
-      <App />
-    </Protector>
+    <Protector>{/^#encuesta=/.test(location.hash) ? <EncuestaPublica /> : <App />}</Protector>
   </StrictMode>
 );
 

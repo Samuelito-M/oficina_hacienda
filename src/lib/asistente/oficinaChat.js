@@ -71,7 +71,7 @@ async function analisisDe(mes, datos) {
   const r = await datos.horario(mes);
   const h = r && normalizarHorario(r.horario);
   if (!h || !Object.keys(h.dias).length) return null;
-  const an = aAnalisis(mes, h, normalizarConfig(r.config), datos.personal || []);
+  const an = aAnalisis(mes, h, normalizarConfig(r.config), (datos.personal || []).filter((p) => !p.area));
   an.abrir = (tab, t) => ({ t, preparar: tab, clave: mes, horario: h, config: r.config });
   return an;
 }

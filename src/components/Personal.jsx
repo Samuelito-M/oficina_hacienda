@@ -45,8 +45,9 @@ export default function Personal({ personal, setPersonal, nube }) {
   const base = new Set(PERSONAL_BASE.map((p) => p.id));
   const cambiar = (id, cambios) => setPersonal(personal.map((p) => (p.id === id ? { ...p, ...cambios } : p)));
   const ahora = mesHoy();
-  const activos = personal.filter((p) => trabajaEn(p, ahora));
-  const fuera = personal.filter((p) => !trabajaEn(p, ahora));
+  const activos = personal.filter((p) => !p.area && trabajaEn(p, ahora));
+  const fuera = personal.filter((p) => !p.area && !trabajaEn(p, ahora));
+  const otras = personal.filter((p) => p.area && trabajaEn(p, ahora)).length;
   const conCedula = activos.filter((p) => cedulaValida(p.cedula)).length;
   return (
     <details className="box">
@@ -57,6 +58,7 @@ export default function Personal({ personal, setPersonal, nube }) {
         <p className="hint">
           Las personas se agregan y se quitan en la pestaña Horario (Personal y reglas) y aparecen aquí solas. Aquí solo llena sus apellidos y cédula para el acuerdo. Los fijos llevan acuerdo automático y los padres de casa deciden qué casas necesitan cambio de casa.
         </p>
+        <p className="hint">Las personas de otras áreas (cocina, limpieza, mantenimiento…) se agregan en Control de personal{otras ? ` (hay ${otras})` : ''}. No salen aquí porque no van en el horario ni en los acuerdos.</p>
         <Nube nube={nube} />
         <div className="tbox">
           <table className="ptable">

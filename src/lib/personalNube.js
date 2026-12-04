@@ -5,7 +5,7 @@ const K_PENDIENTE = 'oficina-hacienda.personal.pendiente';
 const K_QUITADAS = 'oficina-hacienda.ausencias.quitadas';
 const base = new Set(PERSONAL_BASE.map((p) => p.id));
 
-export const paraGuardar = (lista) => lista.map(({ id, nombre, alias, fijo, casa, completo, cedula, hasta, aus, hor }) => ({ id, nombre, alias: alias || [], fijo: !!fijo, casa: casa || '', completo: completo || '', cedula: cedula || '', hasta: hasta || '', ...(aus && aus.length ? { aus } : {}), ...(hor ? { hor } : {}) }));
+export const paraGuardar = (lista) => lista.map(({ id, nombre, alias, fijo, casa, completo, cedula, hasta, aus, hor, area }) => ({ id, nombre, alias: alias || [], fijo: !!fijo, casa: casa || '', completo: completo || '', cedula: cedula || '', hasta: hasta || '', ...(area ? { area } : {}), ...(aus && aus.length ? { aus } : {}), ...(hor ? { hor } : {}) }));
 
 export const mismaLista = (a, b) => JSON.stringify(paraGuardar(a)) === JSON.stringify(paraGuardar(b));
 

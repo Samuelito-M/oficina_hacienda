@@ -186,7 +186,7 @@ export default function Asistente({ personal, onHorarioApp, irAHorario, onAccion
     return cache.current.casas || [];
   };
   const verOficina = () => (oficina && oficina.current) || {};
-  const datosPara = (usa, hoy, ninos) => ({ hoy, idioma: usa, personal: personalRef.current, horario, cargarNinos, ninosLista: ninos, ninosPorId: new Map(ninos.map((n) => [n.id, n])), mesActivo: tab === 'horario' && vivo && vivo.current ? vivo.current.clave : null, mesHorario: vivo && vivo.current ? vivo.current.clave : null, oficina: verOficina });
+  const datosPara = (usa, hoy, ninos) => ({ api, url: leerConexion().url, base: location.href, hoy, idioma: usa, personal: personalRef.current, horario, cargarNinos, ninosLista: ninos, ninosPorId: new Map(ninos.map((n) => [n.id, n])), mesActivo: tab === 'horario' && vivo && vivo.current ? vivo.current.clave : null, mesHorario: vivo && vivo.current ? vivo.current.clave : null, oficina: verOficina });
 
   const preparar = async () => {
     const hoy = new Date();
@@ -366,6 +366,10 @@ export default function Asistente({ personal, onHorarioApp, irAHorario, onAccion
     if (b.descarga) return bajar(b.descarga);
     if (b.pedirArchivo) return pedirArchivo(b.pedirArchivo);
     if (b.repetir) return repetir(b.repetir);
+    if (b.url) {
+      window.open(b.url, '_blank', 'noopener');
+      return;
+    }
     if (b.copiar != null) {
       const ok = () => decir(lang === 'en' ? 'Copied. You can paste it in WhatsApp now.' : 'Copiado. Ya lo puedes pegar en WhatsApp.');
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(b.copiar).then(ok, () => decir(lang === 'en' ? 'This browser didn’t let me copy.' : 'Este navegador no dejó copiar.'));
@@ -376,7 +380,17 @@ export default function Asistente({ personal, onHorarioApp, irAHorario, onAccion
       if (verOficina().claveCargada !== b.clave) onHorarioApp(b.clave, b.horario, b.config);
       location.hash = `#${b.preparar}`;
     } else if (b.ir === 'horario' && b.mes) irAHorario(b.mes);
-    else location.hash = `#${b.ir}`;
+    else {
+      if (b.sec) {
+        try {
+          sessionStorage.setItem('oficina-hacienda.control.sec', b.sec);
+        } catch {
+          b.sec = String(b.sec);
+        }
+        window.dispatchEvent(new CustomEvent('oficina-control-sec', { detail: b.sec }));
+      }
+      location.hash = `#${b.ir}`;
+    }
     if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) setAbierto(false);
   };
 

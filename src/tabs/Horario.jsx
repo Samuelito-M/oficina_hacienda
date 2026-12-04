@@ -1115,7 +1115,7 @@ export default function Horario({ personal, setPersonal, avisar, onConfig, mesIn
     setOcupado('subir');
     try {
       const bytes = await leerBytes(file);
-      const an = ext === 'xlsx' ? analizarHorarioExcel(await leerGrillaExcel(bytes, JSZip), personal, file.name) : analizarHorario(await leerItemsPdf(bytes, pdfjs), personal, file.name);
+      const an = ext === 'xlsx' ? analizarHorarioExcel(await leerGrillaExcel(bytes, JSZip), personal.filter((p) => !p.area), file.name) : analizarHorario(await leerItemsPdf(bytes, pdfjs), personal.filter((p) => !p.area), file.name);
       const suClave = claveMes(an.anio, an.mes);
       if (suClave !== clave) {
         avisar(`Ese archivo es de ${nombreMes(suClave).toLowerCase()}. Ve a ese mes con las flechas de arriba y súbelo ahí.`);

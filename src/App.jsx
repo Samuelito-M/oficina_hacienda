@@ -26,7 +26,7 @@ import { quitadas } from './lib/ausencias.js';
 
 const TABS = ['inicio', 'acuerdos', 'casas', 'menu', 'ninos', 'horario', 'control'];
 const DIC_KEY = 'oficina-hacienda.diccionario.v1';
-const VERSION = '1.32';
+const VERSION = '1.33';
 
 function leerTab() {
   const h = (location.hash || '').replace('#', '');
@@ -217,12 +217,13 @@ export default function App() {
     }
   };
 
-  const llaveTokens = personal.map((p) => p.id + ':' + (p.alias || []).join(',')).join('|');
+  const personalNinos = personal.filter((p) => !p.area);
+  const llaveTokens = personalNinos.map((p) => p.id + ':' + (p.alias || []).join(',')).join('|');
   const { analisis, errorAnalisis } = useMemo(() => {
     if (!horario.pdf && !horario.excel && !horario.app) return { analisis: null, errorAnalisis: '' };
     try {
-      if (horario.app) return { analisis: aAnalisis(horario.app.clave, horario.app.horario, horario.app.config, personal), errorAnalisis: '' };
-      return { analisis: horario.excel ? analizarHorarioExcel(horario.excel, personal, horario.nombre) : analizarHorario(horario.pdf, personal, horario.nombre), errorAnalisis: '' };
+      if (horario.app) return { analisis: aAnalisis(horario.app.clave, horario.app.horario, horario.app.config, personalNinos), errorAnalisis: '' };
+      return { analisis: horario.excel ? analizarHorarioExcel(horario.excel, personalNinos, horario.nombre) : analizarHorario(horario.pdf, personalNinos, horario.nombre), errorAnalisis: '' };
     } catch (e) {
       console.error(e);
       return { analisis: null, errorAnalisis: mensaje(e, 'Este PDF no tiene la forma del horario mensual.') };

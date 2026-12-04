@@ -89,6 +89,7 @@ export function ausenciasDeMes(lista, clave) {
   const fin = iso(anio, mes, n);
   const out = [];
   for (const p of lista) {
+    if (p.area) continue;
     for (const x of p.aus || []) {
       if (x.a < ini || x.de > fin) continue;
       const de = x.de < ini ? 1 : +x.de.slice(8, 10);

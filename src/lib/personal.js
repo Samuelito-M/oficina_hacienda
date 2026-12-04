@@ -48,6 +48,7 @@ export function normalizarPersonal(guardado) {
         completo: typeof g.completo === 'string' ? g.completo : '',
         cedula: typeof g.cedula === 'string' ? g.cedula : '',
         hasta: esMes(g.hasta) ? g.hasta : '',
+        area: mismoNombreArea(g.area, AREA_CASAS) ? '' : limpiarArea(g.area),
         aus: limpiarAus(g.aus),
         hor: g.hor && typeof g.hor === 'object' ? g.hor : undefined
       });
@@ -114,6 +115,23 @@ export function fusionarPersonas(lista, personas) {
   return { lista: nueva, agregadas, actualizadas };
 }
 
+const limpiarArea = (a) => (typeof a === 'string' ? a.replace(/\s+/g, ' ').trim().slice(0, 40) : '');
+export const AREA_CASAS = 'Casas';
+export const esDeOtraArea = (p) => !!(p && p.area);
+export const areaDe = (p) => (p && p.area) || AREA_CASAS;
+export const mismoNombreArea = (a, b) => fold(String(a || '')).replace(/[^a-z0-9]/g, '') === fold(String(b || '')).replace(/[^a-z0-9]/g, '');
+export const nombreArea = (a) => {
+  const t = limpiarArea(a);
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+};
+
+export function nuevaPersonaArea(lista, nombre, area) {
+  const n = String(nombre || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  let id = slug(n);
+  while (lista.some((x) => x.id === id)) id += 'x';
+  return { id, nombre: n, alias: [squash(n)].filter(Boolean), fijo: false, casa: '', completo: '', cedula: '', area: nombreArea(area) || 'Otra área' };
+}
+
 export function nuevaPersona(lista, nombre, alias = []) {
   let id = slug(nombre);
   while (lista.some((x) => x.id === id)) id += 'x';
@@ -140,7 +158,7 @@ export function sincronizarConHorario(lista, config) {
     const casa = h.rol === 'padre' && Array.isArray(h.casas) && h.casas.length === 1 ? h.casas[0] : '';
     const snap = { n: h.n, rol: h.rol, casa, hasta: esMes(h.hasta) ? h.hasta : '' };
     const llave = fold(h.n).replace(/[^a-z]/g, '');
-    let p = nueva.find((x) => x.id === h.id) || nueva.find((x) => !x.hor && fold(x.nombre).replace(/[^a-z]/g, '') === llave);
+    let p = nueva.find((x) => x.id === h.id) || nueva.find((x) => !x.hor && !x.area && fold(x.nombre).replace(/[^a-z]/g, '') === llave);
     if (!p) {
       let id = h.id;
       while (nueva.some((x) => x.id === id)) id += 'x';

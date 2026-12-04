@@ -26,7 +26,7 @@ async function analisisDe(mes, horario, personal) {
   const r = await horario(mes);
   const h = r && normalizarHorario(r.horario);
   if (!h || !Object.keys(h.dias).length) throw new Error('sin-horario');
-  return aAnalisis(mes, h, normalizarConfig(r.config), personal);
+  return aAnalisis(mes, h, normalizarConfig(r.config), personal.filter((p) => !p.area));
 }
 
 async function fotosDe(ids, api) {
