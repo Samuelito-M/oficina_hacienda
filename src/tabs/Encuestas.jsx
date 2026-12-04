@@ -56,6 +56,8 @@ export default function Encuestas({ con, personal, nube, avisar }) {
   const [error, setError] = useState('');
   const [editando, setEditando] = useState(null);
   const [abierta, setAbierta] = useState(null);
+  const [borrando, setBorrando] = useState('');
+  const [ocupado, setOcupado] = useState(false);
   const viejo = nube && nube.estado === 'ok' && nube.version > 0 && nube.version < 9;
 
   const falla = (err, otro) => {
@@ -83,6 +85,20 @@ export default function Encuestas({ con, personal, nube, avisar }) {
   useEffect(() => {
     cargar();
   }, []);
+
+  const borrar = async (e) => {
+    setOcupado(true);
+    try {
+      await llamar(con.url, { accion: 'borrarEncuesta', token: con.token, id: e.id });
+      setLista((l) => (l || []).filter((x) => x.id !== e.id));
+      avisar(`Encuesta “${e.titulo}” borrada.`);
+    } catch (err) {
+      falla(err, 'No se pudo borrar. Revisa tu internet.');
+    } finally {
+      setOcupado(false);
+      setBorrando('');
+    }
+  };
 
   const nueva = (pl) => {
     const base = pl.crear();
@@ -200,6 +216,26 @@ export default function Encuestas({ con, personal, nube, avisar }) {
                   <span>{e.respuestas === 1 ? 'respuesta' : 'respuestas'}</span>
                 </span>
               </button>
+              {borrando === e.id ? (
+                <div className="enc-seguro enc-item-borrar" role="group" aria-label="Confirmar borrar">
+                  <span>
+                    ¿Borrar “{e.titulo}”{e.respuestas ? ` y sus ${e.respuestas} ${e.respuestas === 1 ? 'respuesta' : 'respuestas'}` : ''}? No se puede deshacer.
+                  </span>
+                  <button type="button" className="mini enc-peligro" data-borrar-si={e.id} disabled={ocupado} onClick={() => borrar(e)}>
+                    {ocupado ? 'Borrando…' : 'Sí, borrar'}
+                  </button>
+                  <button type="button" className="mini" onClick={() => setBorrando('')}>
+                    No
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="enc-tacho" data-borrar={e.id} aria-label={`Borrar la encuesta ${e.titulo}`} title="Borrar encuesta" onClick={() => setBorrando(e.id)}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" />
+                  </svg>
+                  <span>Borrar</span>
+                </button>
+              )}
             </li>
           );
         })}

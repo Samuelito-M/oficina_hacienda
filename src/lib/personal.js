@@ -23,11 +23,11 @@ export const PERSONAL_BASE = [
   { id: 'marlene', nombre: 'Marlene', alias: ['marlene', 'marlen', 'marle'] },
   { id: 'coro', nombre: 'Coro', alias: ['coro'] },
   { id: 'jauna', nombre: 'Jauna', alias: ['jauna'] },
-  { id: 'fredy', nombre: 'Fredy', alias: ['fredy', 'freddy'] },
   { id: 'ingrit', nombre: 'Ingrit', alias: ['ingrit', 'ingrid'] }
 ];
 
 const KEY = 'oficina-hacienda.personal.v1';
+const SACADOS = new Set(['fredy']);
 
 export function slug(s) {
   return fold(s).replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'persona';
@@ -38,6 +38,7 @@ export function normalizarPersonal(guardado) {
   if (Array.isArray(guardado)) {
     for (const g of guardado) {
       if (!g || typeof g.id !== 'string' || !g.id) continue;
+      if (SACADOS.has(g.id) && !g.hor && !(Array.isArray(g.aus) && g.aus.length)) continue;
       const base = porId.get(g.id) || { id: g.id, nombre: g.nombre || g.id, alias: [], fijo: false, casa: '' };
       porId.set(g.id, {
         ...base,

@@ -139,3 +139,14 @@ ok(P.nuevaPersonaArea([], 'Ana', 'cocina').area === 'Cocina', 'el nombre del ár
   const e3 = entender('¿cuántos días de vacaciones tomó Rosa este año?', { hoy: new Date(2026, 11, 4), trabajadores: trab, ninos: [] });
   ok(e3.tipo === 'aus_persona' && e3.trabajadores[0].id === 'rosaquishpe', 'Sam Jr. sí responde vacaciones de otra área');
 }
+{
+  const base = P.normalizarPersonal([]);
+  ok(!base.some((p) => p.id === 'fredy'), 'Fredy ya no está en la lista base');
+  const viejo = P.normalizarPersonal([{ id: 'fredy', nombre: 'Fredy', alias: ['fredy'], completo: 'Fredy X', cedula: '1700000000' }, { id: 'tania', nombre: 'Tania' }]);
+  ok(!viejo.some((p) => p.id === 'fredy') && viejo.some((p) => p.id === 'tania'), 'Fredy se saca de la lista guardada');
+  const conHorario = P.normalizarPersonal([{ id: 'fredy', nombre: 'Fredy', hor: { n: 'Fredy', rol: 'aux', casa: '', hasta: '' } }]);
+  ok(conHorario.some((p) => p.id === 'fredy'), 'si algún día se pone a un Fredy en Horario, sí se queda');
+  const N2 = await import('../src/lib/personalNube.js');
+  const m = N2.mezclarPersonal([{ id: 'fredy', nombre: 'Fredy', cedula: '1700000000' }], P.normalizarPersonal([]), false);
+  ok(!m.some((p) => p.id === 'fredy'), 'tampoco vuelve desde Google');
+}

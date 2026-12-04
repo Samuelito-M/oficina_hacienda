@@ -894,3 +894,10 @@ button.enc-chip[aria-pressed="true"]{border-color:var(--accent);background:var(-
 .enc-select:invalid,.enc-select option[value=""]{color:var(--muted)}
 .enc-preg.falta .enc-select{border-color:var(--bad)}
 @media print{.toast{display:none!important}body[data-imp] .intro p{display:none!important}}
+.enc-lista li{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.enc-lista li .enc-item{flex:1;min-width:0;width:auto}
+.enc-tacho{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--muted);font-size:12px;font-weight:600}
+.enc-tacho:hover{color:var(--bad);border-color:var(--bad)}
+.enc-item-borrar{flex-basis:100%;padding:10px 14px;border-radius:var(--r);background:var(--bad-soft);color:var(--ink)}
+.ar-sueltas{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:8px;background:var(--warn-soft)}
+.ar-sueltas .ar-lista li{border-color:rgba(0,0,0,.08)}

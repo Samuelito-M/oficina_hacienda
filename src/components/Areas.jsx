@@ -31,7 +31,10 @@ export default function Areas({ personal, setPersonal }) {
   const [quitar, setQuitar] = useState('');
 
   const activos = personal.filter((p) => trabajaEn(p, ahora));
-  const casas = activos.filter((p) => !p.area).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const casasTodas = activos.filter((p) => !p.area).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const sincronizado = personal.some((p) => p.hor);
+  const casas = casasTodas.filter((p) => !sincronizado || p.hor);
+  const sueltas = sincronizado ? casasTodas.filter((p) => !p.hor) : [];
   const conGente = Array.from(new Set(activos.filter((p) => p.area).map((p) => p.area)));
   const areas = [...conGente, ...vacias.filter((v) => !conGente.some((a) => mismoNombreArea(a, v)))].sort((a, b) => a.localeCompare(b, 'es'));
   const deArea = (a) => activos.filter((p) => p.area === a).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
@@ -124,9 +127,9 @@ export default function Areas({ personal, setPersonal }) {
         </p>
       )}
 
-      <details className="ar-area" data-area={AREA_CASAS}>
+      <details className="ar-area" data-area={AREA_CASAS} open={sueltas.length > 0 || undefined}>
         <summary>
-          <b>{AREA_CASAS}</b> <span className="hint">{casas.length} personas</span>
+          <b>{AREA_CASAS}</b> <span className="hint">{casasTodas.length} personas</span>
         </summary>
         <p className="hint">Auxiliares y padres de casa. Se agregan y se quitan en Horario → Personal y reglas.</p>
         <div className="ar-nombres">
@@ -136,6 +139,48 @@ export default function Areas({ personal, setPersonal }) {
             </span>
           ))}
         </div>
+        {sueltas.length > 0 && (
+          <div className="ar-sueltas" id="ar-sueltas">
+            <p className="hint">
+              <b>No están entre los trabajadores de Horario:</b> están en la lista de personal (por ejemplo, porque tuvieron un acuerdo antes), pero no en Horario → Personal y reglas. Si trabajan en otra área, pásalos ahí; si ya no trabajan, márcalo.
+            </p>
+            <ul className="ar-lista">
+              {sueltas.map((p) => (
+                <li key={p.id}>
+                  <b>{p.nombre}</b>
+                  {quitar === p.id ? (
+                    <span className="row-actions">
+                      <button type="button" className="mini danger" onClick={() => (cambiar(p.id, { hasta: sumarMes(ahora, -1) }), setQuitar(''))}>
+                        Sí, ya no trabaja
+                      </button>
+                      <button type="button" className="mini" onClick={() => setQuitar('')}>
+                        No
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="row-actions">
+                      {areas.length > 0 ? (
+                        <select className="mini" value="" onChange={(e) => e.target.value && cambiar(p.id, { area: e.target.value, fijo: false, casa: '' })} aria-label={`Pasar a ${p.nombre} a otra área`}>
+                          <option value="">Pasar a otra área…</option>
+                          {areas.map((x) => (
+                            <option key={x} value={x}>
+                              {x}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="hint">Crea un área para pasarlo</span>
+                      )}
+                      <button type="button" className="mini" onClick={() => setQuitar(p.id)}>
+                        Ya no trabaja
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </details>
 
       {areas.map((a) => {
