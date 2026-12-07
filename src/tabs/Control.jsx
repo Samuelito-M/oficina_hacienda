@@ -10,7 +10,7 @@ import { TIPOS, MAX_NOTA_AUS, esFecha, diasEntre, agregarAus, quitarAus, reporte
 
 const Cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export default function Control({ personal, setPersonal, nube, avisar }) {
+export default function Control({ personal, setPersonal, nube, avisar, vivo }) {
   const [con, setCon] = useState(leerConexion);
   useEffect(() => {
     const f = () => setCon(leerConexion());
@@ -281,7 +281,7 @@ export default function Control({ personal, setPersonal, nube, avisar }) {
           </div>
         </>
       )}
-      <Areas personal={personal} setPersonal={setPersonal} />
+      <Areas personal={personal} setPersonal={setPersonal} con={con} nube={nube} vivo={vivo} />
     </section>
   );
 }

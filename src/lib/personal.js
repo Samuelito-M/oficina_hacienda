@@ -159,7 +159,9 @@ export function sincronizarConHorario(lista, config) {
     const casa = h.rol === 'padre' && Array.isArray(h.casas) && h.casas.length === 1 ? h.casas[0] : '';
     const snap = { n: h.n, rol: h.rol, casa, hasta: esMes(h.hasta) ? h.hasta : '' };
     const llave = fold(h.n).replace(/[^a-z]/g, '');
-    let p = nueva.find((x) => x.id === h.id) || nueva.find((x) => !x.hor && !x.area && fold(x.nombre).replace(/[^a-z]/g, '') === llave);
+    const mismoId = nueva.find((x) => x.id === h.id);
+    if (mismoId && mismoId.area) continue;
+    let p = mismoId || nueva.find((x) => !x.hor && !x.area && fold(x.nombre).replace(/[^a-z]/g, '') === llave);
     if (!p) {
       let id = h.id;
       while (nueva.some((x) => x.id === id)) id += 'x';

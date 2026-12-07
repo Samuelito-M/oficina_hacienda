@@ -849,8 +849,28 @@ export default function Horario({ personal, setPersonal, avisar, onConfig, mesIn
   sucioRef.current = sucio;
 
   useEffect(() => {
-    if (onVivo) onVivo(estado === 'listo' ? { clave, horario, config, anterior, sinGuardar: sucioMes } : { clave, horario: null, config });
-  }, [clave, horario, config, sucioMes, estado, anterior]);
+    if (onVivo) onVivo(estado === 'listo' ? { clave, horario, config, anterior, sinGuardar: sucioMes, configSucia: J(config) !== configGuardada && configGuardada !== '' } : { clave, horario: null, config });
+  }, [clave, horario, config, sucioMes, estado, anterior, configGuardada]);
+
+  useEffect(() => {
+    const f = (ev) => {
+      const d = ev.detail || {};
+      if (d.config) {
+        const cfg = normalizarConfig(d.config);
+        setConfig(cfg);
+        setConfigGuardada(J(cfg));
+      }
+      if (d.horario && d.clave && d.clave === claveRef.current && !sucioRef.current) {
+        const h = normalizarHorario(d.horario);
+        if (h) {
+          setHorario(h);
+          setGuardado(firma(h));
+        }
+      }
+    };
+    window.addEventListener('oficina-horario-externo', f);
+    return () => window.removeEventListener('oficina-horario-externo', f);
+  }, []);
 
   const yaActivo = useRef(activo);
   useEffect(() => {

@@ -1,4 +1,4 @@
-const CACHE = 'oficina-hacienda-v1.34';
+const CACHE = 'oficina-hacienda-v1.35';
 const PESADOS = 'oficina-hacienda-caras-1.7.15';
 const BASE = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 

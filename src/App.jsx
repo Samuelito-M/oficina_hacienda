@@ -26,7 +26,7 @@ import { quitadas } from './lib/ausencias.js';
 
 const TABS = ['inicio', 'acuerdos', 'casas', 'menu', 'ninos', 'horario', 'control'];
 const DIC_KEY = 'oficina-hacienda.diccionario.v1';
-const VERSION = '1.34';
+const VERSION = '1.35';
 
 function leerTab() {
   const h = (location.hash || '').replace('#', '');
@@ -157,7 +157,7 @@ export default function App() {
       const servidor = r.datos && Array.isArray(r.datos.lista) ? r.datos.lista : null;
       const local = personalRef.current;
       const version = +r.version || 0;
-      const final = servidor ? mezclarPersonal(servidor, local, hayPendiente(), { quitadas: leerQuitadas(), ausSoloLocal: version > 0 && version < 8 }) : local;
+      const final = servidor ? mezclarPersonal(servidor, local, hayPendiente(), { quitadas: leerQuitadas(), ausSoloLocal: version > 0 && version < 8, areaSoloLocal: version > 0 && version < 9 }) : local;
       if (final !== local) {
         setPersonalState(final);
         setGuardadoOk(guardarPersonal(final));
@@ -454,7 +454,7 @@ export default function App() {
         {tab === 'casas' && <Casas horario={horario} analisis={analisis} errorAnalisis={errorAnalisis} personal={personal} marcas={marcas} setMarcas={setMarcas} onHorario={onHorario} onHorarioApp={onHorarioApp} onPdf={onPdf} generando={generando === 'pdf'} />}
         {tab === 'inicio' && <Inicio personal={personal} onHorarioApp={onHorarioApp} irAHorario={irAHorario} />}
         {tab === 'ninos' && <Ninos />}
-        {tab === 'control' && <Control personal={personal} setPersonal={setPersonal} nube={nube} avisar={setToast} />}
+        {tab === 'control' && <Control personal={personal} setPersonal={setPersonal} nube={nube} avisar={setToast} vivo={vivoRef} />}
         {horarioMontado && (
           <div hidden={tab !== 'horario'}>
             <Horario personal={personal} setPersonal={setPersonal} avisar={setToast} onConfig={setHorConfig} mesInicial={mesHorario} activo={tab === 'horario'} onVivo={(v) => (vivoRef.current = v)} accion={accionH} onAccionHecha={() => setAccionH(null)} />

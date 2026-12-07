@@ -151,3 +151,20 @@ ok(P.nuevaPersonaArea([], 'Ana', 'cocina').area === 'Cocina', 'el nombre del ár
   const m = N2.mezclarPersonal([{ id: 'fredy', nombre: 'Fredy', cedula: '1700000000' }], P.normalizarPersonal([]), false);
   ok(!m.some((p) => p.id === 'fredy'), 'tampoco vuelve desde Google');
 }
+{
+  const N3 = await import('../src/lib/personalNube.js');
+  const local = P.normalizarPersonal([{ id: 'tania', nombre: 'Tania', area: 'Cocina' }, { id: 'rosa', nombre: 'Rosa', area: 'Cocina' }]);
+  const servidorViejo = N3.paraGuardar(local).map(({ area, ...x }) => x);
+  const m1 = N3.mezclarPersonal(servidorViejo, local, false, { areaSoloLocal: true });
+  ok(m1.find((p) => p.id === 'tania').area === 'Cocina' && m1.find((p) => p.id === 'rosa').area === 'Cocina', 'con Google viejo las áreas no se pierden al recargar');
+  const m2 = N3.mezclarPersonal(N3.paraGuardar(local), local, false, {});
+  ok(m2.find((p) => p.id === 'tania').area === 'Cocina', 'con Google nuevo el área viene de Google');
+  const s = P.sincronizarConHorario(local, { personal: [{ id: 'tania', n: 'Tania', rol: 'padre', casas: ['Casa 1'], hasta: '2026-11' }] });
+  ok(s.find((p) => p.id === 'tania').area === 'Cocina' && !s.find((p) => p.id === 'tania').hasta && s.filter((p) => p.nombre === 'Tania').length === 1, 'el horario no le quita el área a nadie');
+  const E = await import('../src/lib/equipo.js');
+  const cfg = { personal: [{ id: 'tania', n: 'Tania', rol: 'aux', casas: [], dias: [1], hasta: '2026-10' }], reglas: {} };
+  const a = E.agregarACasas(cfg, 'Tania', 'padre', 'tania');
+  ok(a.id === 'tania' && !a.config.personal[0].hasta && a.config.personal[0].rol === 'padre', 'volver a Casas reactiva a la misma persona');
+  const b2 = E.agregarACasas(cfg, 'Pedro', 'aux');
+  ok(b2.config.personal.length === 2 && b2.id === 'pedro', 'agregar a Casas');
+}

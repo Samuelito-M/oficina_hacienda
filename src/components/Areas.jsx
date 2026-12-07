@@ -1,7 +1,11 @@
 import { useState } from 'react';
-import { AREA_CASAS, mesHoy, sumarMes, trabajaEn, nuevaPersonaArea, mismoNombreArea, nombreArea } from '../lib/personal.js';
+import { AREA_CASAS, mesHoy, sumarMes, trabajaEn, nuevaPersonaArea, mismoNombreArea, nombreArea, sincronizarConHorario } from '../lib/personal.js';
+import { normalizarConfig, normalizarHorario } from '../lib/horarioApp.js';
+import { llamar, borrarSesion } from '../lib/ninos.js';
+import { ROLES_CASAS, agregarACasas, sacarDeCasas, yaEsta } from '../lib/equipo.js';
 
 const K_VACIAS = 'oficina-hacienda.areas.vacias';
+const J = (x) => JSON.stringify(x);
 
 function leerVacias() {
   try {
@@ -20,15 +24,21 @@ function guardarVacias(l) {
   }
 }
 
-export default function Areas({ personal, setPersonal }) {
+const rolDe = (p) => (p.hor && p.hor.rol) || '';
+const etiquetaRol = (p) => (rolDe(p) === 'padre' ? 'padre/madre de casa' : rolDe(p) === 'finde' ? 'solo fines de semana' : '');
+
+export default function Areas({ personal, setPersonal, con, nube, vivo }) {
   const ahora = mesHoy();
   const [vacias, setVacias] = useState(leerVacias);
   const [nueva, setNueva] = useState('');
   const [creando, setCreando] = useState(false);
   const [msg, setMsg] = useState('');
   const [nombres, setNombres] = useState({});
+  const [rolNuevo, setRolNuevo] = useState('aux');
   const [renombrar, setRenombrar] = useState(null);
-  const [quitar, setQuitar] = useState('');
+  const [elegido, setElegido] = useState('');
+  const [quitar, setQuitar] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
 
   const activos = personal.filter((p) => trabajaEn(p, ahora));
   const casasTodas = activos.filter((p) => !p.area).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -38,55 +48,278 @@ export default function Areas({ personal, setPersonal }) {
   const conGente = Array.from(new Set(activos.filter((p) => p.area).map((p) => p.area)));
   const areas = [...conGente, ...vacias.filter((v) => !conGente.some((a) => mismoNombreArea(a, v)))].sort((a, b) => a.localeCompare(b, 'es'));
   const deArea = (a) => activos.filter((p) => p.area === a).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+  const viejo = nube && nube.estado === 'ok' && nube.version > 0 && nube.version < 10;
 
   const ponerVacias = (l) => {
     setVacias(l);
     guardarVacias(l);
   };
   const cambiar = (id, cambios) => setPersonal(personal.map((p) => (p.id === id ? { ...p, ...cambios } : p)));
+  const aviso = (t) => setMsg(t);
+
+  const conHorario = async (hacer) => {
+    const v = vivo && vivo.current;
+    if (v && (v.sinGuardar || v.configSucia)) {
+      aviso('Tienes cambios sin guardar en Horario. Guárdalos primero y vuelve a intentar.');
+      return false;
+    }
+    if (!con || !con.token || !con.url) {
+      aviso('Entra con la clave para cambiar el personal de Casas.');
+      return false;
+    }
+    setOcupado(true);
+    try {
+      const r = await llamar(con.url, { accion: 'horario', mes: ahora, token: con.token });
+      const d = r.datos || {};
+      const config = normalizarConfig(d.config);
+      const horario = normalizarHorario(d.horario);
+      const res = hacer(config, horario);
+      if (!res) return false;
+      if (res.horario && horario && J(res.horario.dias) !== J(horario.dias)) await llamar(con.url, { accion: 'guardarHorario', mes: ahora, horario: res.horario, token: con.token });
+      if (J(res.config) !== J(config)) await llamar(con.url, { accion: 'guardarConfig', config: res.config, token: con.token });
+      window.dispatchEvent(new CustomEvent('oficina-horario-externo', { detail: { config: res.config, horario: res.horario, clave: ahora } }));
+      const base = res.personal || personal;
+      setPersonal(sincronizarConHorario(base, res.config));
+      if (res.aviso) aviso(res.aviso);
+      return true;
+    } catch (err) {
+      if (err && err.codigo === 'sesion') borrarSesion();
+      aviso(err && err.message ? `No se pudo: ${err.message}` : 'No se pudo. Revisa tu internet.');
+      return false;
+    } finally {
+      setOcupado(false);
+    }
+  };
 
   const crear = () => {
     const n = nombreArea(nueva);
-    if (!n) return setMsg('Escribe el nombre del área.');
-    if (mismoNombreArea(n, AREA_CASAS) || areas.some((a) => mismoNombreArea(a, n))) return setMsg(`Ya existe el área ${n}.`);
+    if (!n) return aviso('Escribe el nombre del área.');
+    if (mismoNombreArea(n, AREA_CASAS) || areas.some((a) => mismoNombreArea(a, n))) return aviso(`Ya existe el área ${n}.`);
     ponerVacias([...vacias, n]);
     setNueva('');
     setCreando(false);
-    setMsg(`Área ${n} creada. Ahora agrega a las personas.`);
+    aviso(`Área ${n} creada. Ahora agrega a las personas.`);
   };
 
-  const agregar = (area) => {
+  const agregar = async (area) => {
     const n = String(nombres[area] || '')
       .replace(/\s+/g, ' ')
       .trim();
     if (!n) return;
     const igual = activos.find((p) => p.nombre.toLowerCase() === n.toLowerCase());
-    if (igual) return setMsg(`Ya hay alguien que se llama ${igual.nombre} (en ${igual.area || AREA_CASAS}). Escribe también el apellido para diferenciarlos.`);
+    if (igual) return aviso(`Ya hay alguien que se llama ${igual.nombre} (en ${igual.area || AREA_CASAS}). Escribe también el apellido para diferenciarlos.`);
+    if (area === AREA_CASAS) {
+      const ok = await conHorario((config, horario) => {
+        if (yaEsta(config, n)) {
+          aviso(`${n} ya está en el horario.`);
+          return null;
+        }
+        const r = agregarACasas(config, n, rolNuevo);
+        return { config: r.config, horario, aviso: `${n} agregado a Casas. Ya sale en Horario para armar el horario.` };
+      });
+      if (ok) setNombres({ ...nombres, [area]: '' });
+      return;
+    }
     setPersonal([...personal, nuevaPersonaArea(personal, n, area)]);
     setNombres({ ...nombres, [area]: '' });
-    setMsg('');
+    aviso('');
+  };
+
+  const moverA = async (p, destino) => {
+    const desdeCasas = !p.area;
+    const enHorario = desdeCasas && !!p.hor;
+    if (destino.startsWith('casas:')) {
+      const rol = destino.slice(6);
+      await conHorario((config, horario) => {
+        const r = agregarACasas(config, p.nombre, rol, p.id);
+        const lista = personal.map((x) => {
+          if (x.id !== p.id) return x;
+          const { area, ...resto } = x;
+          return { ...resto, id: r.id, fijo: rol === 'padre' };
+        });
+        return { config: r.config, horario, personal: lista, aviso: `${p.nombre} pasó a Casas. Ya sale en Horario.` };
+      });
+    } else if (enHorario) {
+      await conHorario((config, horario) => {
+        const r = sacarDeCasas(config, horario, p.id, ahora);
+        return {
+          config: r.config,
+          horario: r.horario,
+          personal: personal.map((x) => (x.id === p.id ? { ...x, area: destino, fijo: false, casa: '' } : x)),
+          aviso: `${p.nombre} pasó a ${destino}. Ya no sale en el horario desde este mes; los meses anteriores quedan igual.`
+        };
+      });
+    } else {
+      cambiar(p.id, { area: destino, fijo: false, casa: '' });
+      aviso(`${p.nombre} pasó a ${destino}.`);
+    }
+    setElegido('');
+  };
+
+  const yaNoTrabaja = async (p) => {
+    if (!p.area && p.hor) {
+      await conHorario((config, horario) => {
+        const r = sacarDeCasas(config, horario, p.id, ahora);
+        return { config: r.config, horario: r.horario, aviso: `${p.nombre} ya no sale desde este mes. Los meses anteriores quedan igual.` };
+      });
+    } else {
+      if (p.aus && p.aus.length) cambiar(p.id, { hasta: sumarMes(ahora, -1) });
+      else setPersonal(personal.filter((x) => x.id !== p.id));
+      aviso(`${p.nombre} ya no sale en la lista.`);
+    }
+    setElegido('');
+    setQuitar(false);
   };
 
   const guardarNombre = () => {
     const n = nombreArea(renombrar.nuevo);
-    const viejo = renombrar.area;
+    const viejoN = renombrar.area;
     setRenombrar(null);
-    if (!n || n === viejo) return;
-    if (mismoNombreArea(n, AREA_CASAS) || areas.some((a) => a !== viejo && mismoNombreArea(a, n))) return setMsg(`Ya existe el área ${n}.`);
-    setPersonal(personal.map((p) => (p.area === viejo ? { ...p, area: n } : p)));
-    ponerVacias(vacias.map((v) => (v === viejo ? n : v)));
+    if (!n || n === viejoN) return;
+    if (mismoNombreArea(n, AREA_CASAS) || areas.some((a) => a !== viejoN && mismoNombreArea(a, n))) return aviso(`Ya existe el área ${n}.`);
+    setPersonal(personal.map((p) => (p.area === viejoN ? { ...p, area: n } : p)));
+    ponerVacias(vacias.map((v) => (v === viejoN ? n : v)));
   };
 
   const borrarArea = (a) => {
-    if (deArea(a).length) return setMsg(`Para borrar ${a}, primero pasa a sus personas a otra área o márcalas como “Ya no trabaja”.`);
+    if (deArea(a).length) return aviso(`Para borrar ${a}, primero pasa a sus personas a otra área o márcalas como “Ya no trabaja”.`);
     ponerVacias(vacias.filter((v) => v !== a));
-    setMsg(`Área ${a} borrada.`);
+    aviso(`Área ${a} borrada.`);
   };
 
-  const salir = (p) => {
-    if (p.aus && p.aus.length) cambiar(p.id, { hasta: sumarMes(ahora, -1) });
-    else setPersonal(personal.filter((x) => x.id !== p.id));
-    setQuitar('');
+  const Chip = ({ p, suelta }) => (
+    <button type="button" className={`ar-chip${elegido === p.id ? ' on' : ''}${suelta ? ' suelta' : ''}`} aria-expanded={elegido === p.id} data-id={p.id} onClick={() => (setElegido(elegido === p.id ? '' : p.id), setQuitar(false), setMsg(''))}>
+      {p.nombre}
+      {etiquetaRol(p) && <small> · {etiquetaRol(p)}</small>}
+    </button>
+  );
+
+  const Panel = ({ p }) => {
+    const desde = p.area || AREA_CASAS;
+    const opciones = [...(p.area || !p.hor ? ROLES_CASAS.map((r) => ({ v: `casas:${r.k}`, n: `${AREA_CASAS} (${r.n.toLowerCase()})` })) : []), ...areas.filter((a) => a !== p.area).map((a) => ({ v: a, n: a }))];
+    return (
+      <div className="ar-panel" id="ar-panel" role="group" aria-label={`Opciones de ${p.nombre}`}>
+        <b>{p.nombre}</b>
+        <span className="hint">
+          {desde}
+          {etiquetaRol(p) ? ` · ${etiquetaRol(p)}` : ''}
+          {!p.area && !p.hor && sincronizado ? ' · no está en el horario' : ''}
+        </span>
+        <div className="ar-panel-acc">
+          {opciones.length > 0 ? (
+            <select className="mini" value="" disabled={ocupado} onChange={(e) => e.target.value && moverA(p, e.target.value)} aria-label={`Cambiar de área a ${p.nombre}`} id="ar-mover">
+              <option value="">Cambiar de área…</option>
+              {opciones.map((o) => (
+                <option key={o.v} value={o.v}>
+                  {o.n}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="hint">Crea otra área para poder pasarla.</span>
+          )}
+          {quitar ? (
+            <span className="row-actions">
+              <button type="button" className="mini danger" id="ar-baja-si" disabled={ocupado} onClick={() => yaNoTrabaja(p)}>
+                Sí, ya no trabaja
+              </button>
+              <button type="button" className="mini" onClick={() => setQuitar(false)}>
+                No
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="mini" id="ar-baja" disabled={ocupado} onClick={() => setQuitar(true)}>
+              Ya no trabaja
+            </button>
+          )}
+          <button type="button" className="mini" onClick={() => setElegido('')}>
+            Cerrar
+          </button>
+        </div>
+        {!p.area && p.hor && <p className="hint">En Casas, “Ya no trabaja” y “Cambiar de área” también la quitan del horario desde este mes. Los meses anteriores quedan igual.</p>}
+      </div>
+    );
+  };
+
+  const tarjeta = (area, gente, extra) => {
+    const esCasas = area === AREA_CASAS;
+    const sel = [...gente, ...(extra || [])].find((p) => p.id === elegido);
+    return (
+      <div key={area} className="ar-area" data-area={area}>
+        <div className="ar-area-cab">
+          {renombrar && renombrar.area === area ? (
+            <input
+              className="ar-renombrar"
+              autoFocus
+              maxLength={40}
+              value={renombrar.nuevo}
+              onChange={(e) => setRenombrar({ area, nuevo: e.target.value })}
+              onKeyDown={(e) => (e.key === 'Enter' ? (e.preventDefault(), guardarNombre()) : e.key === 'Escape' && setRenombrar(null))}
+              onBlur={guardarNombre}
+              aria-label="Nuevo nombre del área"
+            />
+          ) : (
+            <b className="ar-area-n">{area}</b>
+          )}
+          <span className="hint">
+            {gente.length + (extra || []).length} {gente.length + (extra || []).length === 1 ? 'persona' : 'personas'}
+          </span>
+          {!esCasas && (
+            <span className="ar-opciones">
+              <button type="button" className="enc-link" onClick={() => setRenombrar({ area, nuevo: area })}>
+                Cambiar nombre
+              </button>
+              <button type="button" className="enc-link ar-borrar" onClick={() => borrarArea(area)}>
+                Borrar área
+              </button>
+            </span>
+          )}
+        </div>
+        {esCasas && <p className="hint">Auxiliares y padres de casa: los que van en el horario. Lo que cambies aquí también cambia en Horario → Personal y reglas.</p>}
+        <div className="ar-nombres">
+          {gente.map((p) => (
+            <Chip key={p.id} p={p} />
+          ))}
+          {!gente.length && <span className="hint">Todavía no hay nadie.</span>}
+        </div>
+        {extra && extra.length > 0 && (
+          <div className="ar-sueltas" id="ar-sueltas">
+            <span className="hint">
+              <b>En la lista pero no en el horario</b> (por ejemplo, porque tuvieron un acuerdo antes). Tócalos para ponerlos en el horario, pasarlos a otra área o quitarlos.
+            </span>
+            <div className="ar-nombres">
+              {extra.map((p) => (
+                <Chip key={p.id} p={p} suelta />
+              ))}
+            </div>
+          </div>
+        )}
+        {sel && <Panel p={sel} />}
+        <div className="ar-agregar">
+          <input
+            type="text"
+            maxLength={60}
+            value={nombres[area] || ''}
+            onChange={(e) => setNombres({ ...nombres, [area]: e.target.value })}
+            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), agregar(area))}
+            placeholder={`Agregar persona a ${area}`}
+            aria-label={`Agregar persona a ${area}`}
+          />
+          {esCasas && (
+            <select value={rolNuevo} onChange={(e) => setRolNuevo(e.target.value)} aria-label="Puesto" className="ar-rol">
+              {ROLES_CASAS.map((r) => (
+                <option key={r.k} value={r.k}>
+                  {r.n}
+                </option>
+              ))}
+            </select>
+          )}
+          <button type="button" className="mini solid" disabled={ocupado} onClick={() => agregar(area)}>
+            {ocupado && esCasas ? 'Guardando…' : 'Agregar'}
+          </button>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -99,7 +332,10 @@ export default function Areas({ personal, setPersonal }) {
           </button>
         )}
       </div>
-      <p className="hint">Todo el equipo, separado por área. Las personas de cada área salen en las encuestas y aquí en Control para anotar vacaciones y faltas. Solo las de Casas van en el horario, los acuerdos y el cambio de casa.</p>
+      <p className="hint">
+        Todo el equipo, separado por área. Toca un nombre para cambiarlo de área o marcar que ya no trabaja. Todas las áreas salen en las encuestas y aquí en Control; solo Casas va en el horario, los acuerdos y el cambio de casa.
+      </p>
+      {viejo && <div className="alert warn">Falta actualizar el código de Google a la versión 10. Mientras tanto, las áreas pueden no guardarse en Google.</div>}
       {creando && (
         <div className="ar-nueva">
           <input
@@ -126,147 +362,8 @@ export default function Areas({ personal, setPersonal }) {
           {msg}
         </p>
       )}
-
-      <details className="ar-area" data-area={AREA_CASAS} open={sueltas.length > 0 || undefined}>
-        <summary>
-          <b>{AREA_CASAS}</b> <span className="hint">{casasTodas.length} personas</span>
-        </summary>
-        <p className="hint">Auxiliares y padres de casa. Se agregan y se quitan en Horario → Personal y reglas.</p>
-        <div className="ar-nombres">
-          {casas.map((p) => (
-            <span key={p.id} className="enc-chip">
-              {p.nombre}
-            </span>
-          ))}
-        </div>
-        {sueltas.length > 0 && (
-          <div className="ar-sueltas" id="ar-sueltas">
-            <p className="hint">
-              <b>No están entre los trabajadores de Horario:</b> están en la lista de personal (por ejemplo, porque tuvieron un acuerdo antes), pero no en Horario → Personal y reglas. Si trabajan en otra área, pásalos ahí; si ya no trabajan, márcalo.
-            </p>
-            <ul className="ar-lista">
-              {sueltas.map((p) => (
-                <li key={p.id}>
-                  <b>{p.nombre}</b>
-                  {quitar === p.id ? (
-                    <span className="row-actions">
-                      <button type="button" className="mini danger" onClick={() => (cambiar(p.id, { hasta: sumarMes(ahora, -1) }), setQuitar(''))}>
-                        Sí, ya no trabaja
-                      </button>
-                      <button type="button" className="mini" onClick={() => setQuitar('')}>
-                        No
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="row-actions">
-                      {areas.length > 0 ? (
-                        <select className="mini" value="" onChange={(e) => e.target.value && cambiar(p.id, { area: e.target.value, fijo: false, casa: '' })} aria-label={`Pasar a ${p.nombre} a otra área`}>
-                          <option value="">Pasar a otra área…</option>
-                          {areas.map((x) => (
-                            <option key={x} value={x}>
-                              {x}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="hint">Crea un área para pasarlo</span>
-                      )}
-                      <button type="button" className="mini" onClick={() => setQuitar(p.id)}>
-                        Ya no trabaja
-                      </button>
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </details>
-
-      {areas.map((a) => {
-        const gente = deArea(a);
-        return (
-          <details key={a} className="ar-area" data-area={a} open>
-            <summary>
-              {renombrar && renombrar.area === a ? (
-                <input
-                  className="ar-renombrar"
-                  autoFocus
-                  maxLength={40}
-                  value={renombrar.nuevo}
-                  onClick={(e) => e.preventDefault()}
-                  onKeyUp={(e) => e.preventDefault()}
-                  onChange={(e) => setRenombrar({ area: a, nuevo: e.target.value })}
-                  onKeyDown={(e) => (e.key === 'Enter' ? (e.preventDefault(), guardarNombre()) : e.key === 'Escape' && setRenombrar(null))}
-                  onBlur={guardarNombre}
-                  aria-label="Nuevo nombre del área"
-                />
-              ) : (
-                <b>{a}</b>
-              )}{' '}
-              <span className="hint">
-                {gente.length} {gente.length === 1 ? 'persona' : 'personas'}
-              </span>
-            </summary>
-            {gente.length > 0 && (
-              <ul className="ar-lista">
-                {gente.map((p) => (
-                  <li key={p.id}>
-                    <b>{p.nombre}</b>
-                    {quitar === p.id ? (
-                      <span className="row-actions">
-                        <button type="button" className="mini danger" onClick={() => salir(p)}>
-                          Sí, ya no trabaja
-                        </button>
-                        <button type="button" className="mini" onClick={() => setQuitar('')}>
-                          No
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="row-actions">
-                        {areas.length > 1 && (
-                          <select className="mini" value={a} onChange={(e) => cambiar(p.id, { area: e.target.value })} aria-label={`Área de ${p.nombre}`}>
-                            {areas.map((x) => (
-                              <option key={x} value={x}>
-                                {x === a ? x : `Pasar a ${x}`}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        <button type="button" className="mini" onClick={() => setQuitar(p.id)}>
-                          Ya no trabaja
-                        </button>
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="ar-agregar">
-              <input
-                type="text"
-                maxLength={60}
-                value={nombres[a] || ''}
-                onChange={(e) => setNombres({ ...nombres, [a]: e.target.value })}
-                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), agregar(a))}
-                placeholder={`Agregar persona a ${a}`}
-                aria-label={`Agregar persona a ${a}`}
-              />
-              <button type="button" className="mini solid" onClick={() => agregar(a)}>
-                Agregar
-              </button>
-            </div>
-            <div className="ar-opciones">
-              <button type="button" className="enc-link" onClick={() => setRenombrar({ area: a, nuevo: a })}>
-                Cambiar nombre
-              </button>
-              <button type="button" className="enc-link ar-borrar" onClick={() => borrarArea(a)}>
-                Borrar área
-              </button>
-            </div>
-          </details>
-        );
-      })}
+      {tarjeta(AREA_CASAS, casas, sueltas)}
+      {areas.map((a) => tarjeta(a, deArea(a)))}
     </section>
   );
 }

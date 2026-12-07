@@ -11,8 +11,8 @@ const { iniciar } = require('./arnes.cjs');
   await p.waitForFunction(() => !document.body.textContent.includes('Cargando…'));
   ok((await p.textContent('#enc-lista')).includes('Todavía no hay encuestas'), 'lista vacía al inicio');
 
-  ok((await p.textContent('#areas [data-area="Casas"] summary')).match(/\d+ personas/), 'el personal actual está en el área Casas');
-  for (const [area, nombre] of [['cocina', 'Rosa Quishpe'], ['Mantenimiento', 'Luis']]) {
+  ok((await p.textContent('#areas [data-area="Casas"] .ar-area-cab')).match(/\d+ personas/), 'el personal actual está en el área Casas');
+  for (const [area, nombre, id] of [['cocina', 'Rosa Quishpe', 'rosaquishpe'], ['Mantenimiento', 'Luis', 'luis']]) {
     await p.click('#ar-crear');
     await p.fill('#ar-nombre', area);
     await p.click('#ar-crear-ok');
@@ -20,18 +20,20 @@ const { iniciar } = require('./arnes.cjs');
     await p.waitForSelector(`#areas [data-area="${A}"]`);
     await p.fill(`#areas [data-area="${A}"] .ar-agregar input`, nombre);
     await p.click(`#areas [data-area="${A}"] .ar-agregar button`);
-    await p.waitForSelector(`#areas [data-area="${A}"] .ar-lista li`);
+    await p.waitForSelector(`#areas [data-area="${A}"] .ar-chip[data-id="${id}"]`);
   }
   await p.click('#ar-crear');
   await p.fill('#ar-nombre', 'casas');
   await p.click('#ar-crear-ok');
   ok((await p.textContent('.ar-msg')).includes('Ya existe'), 'no deja crear otra área Casas');
   ok((await p.$$('#areas .ar-area')).length === 3, 'hay 3 áreas: Casas, Cocina y Mantenimiento');
-  await p.selectOption('#areas [data-area="Mantenimiento"] select', 'Cocina');
-  await p.waitForSelector('#areas [data-area="Cocina"] .ar-lista li:nth-child(2)');
-  ok(!(await p.$('#areas [data-area="Mantenimiento"]')) || (await p.textContent('#areas [data-area="Mantenimiento"] summary')).includes('0 personas'), 'pasar a alguien de área');
-  await p.selectOption('#areas [data-area="Cocina"] li:has-text("Luis") select', 'Mantenimiento').catch(() => {});
-  await p.waitForTimeout(200);
+  await p.click('#areas .ar-chip[data-id="luis"]');
+  await p.selectOption('#ar-mover', 'Cocina');
+  await p.waitForSelector('#areas [data-area="Cocina"] .ar-chip[data-id="luis"]');
+  ok((await p.textContent('#areas [data-area="Mantenimiento"] .ar-area-cab')).includes('0 personas'), 'pasar a alguien de área');
+  await p.click('#areas .ar-chip[data-id="luis"]');
+  await p.selectOption('#ar-mover', 'Mantenimiento');
+  await p.waitForSelector('#areas [data-area="Mantenimiento"] .ar-chip[data-id="luis"]');
   await p.waitForFunction(() => document.querySelector('#ct-sec-enc'));
   const nube = async () => {
     for (let i = 0; i < 30; i++) {

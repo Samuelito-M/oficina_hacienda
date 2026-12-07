@@ -29,7 +29,9 @@ export function mezclarPersonal(servidor, local, ganaLocal, opciones = {}) {
   const out = nube.map((p) => {
     const l = porId.get(p.id);
     if (!l) return p;
-    return { ...p, completo: p.completo || l.completo || '', cedula: p.cedula || l.cedula || '', aus: opciones.ausSoloLocal ? l.aus || [] : p.aus || [] };
+    const area = opciones.areaSoloLocal ? l.area || '' : p.area || '';
+    const { area: _a, ...resto } = p;
+    return { ...resto, ...(area ? { area } : {}), completo: p.completo || l.completo || '', cedula: p.cedula || l.cedula || '', aus: opciones.ausSoloLocal ? l.aus || [] : p.aus || [] };
   });
   const ids = new Set(out.map((p) => p.id));
   for (const p of local) if (!ids.has(p.id) && tieneDatos(p)) out.push(p);
