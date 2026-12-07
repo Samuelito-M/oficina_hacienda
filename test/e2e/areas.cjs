@@ -22,8 +22,12 @@ const { iniciar } = require('./arnes.cjs');
 
   await p.click('#ct-sec-enc');
   await p.waitForSelector('#enc-lista');
-  for (const pl of ['navidad', 'clima']) {
+  for (const pl of ['navidad', 'blanco']) {
     await p.click(`[data-plantilla="${pl}"]`);
+    if (pl === 'blanco') {
+      await p.fill('#enc-e-titulo', 'Prueba');
+      await p.fill('.enc-p.activo .enc-p-texto', '¿Todo bien?');
+    }
     await p.click('#enc-e-abrir');
     await p.waitForSelector('#enc-compartir');
     await p.click('#enc-volver');

@@ -1,4 +1,4 @@
-import { resumen, quienes, estadoTexto, linkEncuesta, mensajeWhatsApp, CARITAS, nombreDe } from '../encuestas.js';
+import { resumen, quienes, estadoTexto, linkEncuesta, mensajeWhatsApp, nombreDe, etiquetaCategoria } from '../encuestas.js';
 
 const bajo = (t) =>
   String(t || '')
@@ -161,17 +161,46 @@ export async function responderEncuesta(e, datos, T) {
   if (!resp.length) partes.push({ p: E ? 'Nobody has answered yet.' : 'Todavía nadie ha respondido.' });
   else
     for (const x of resumen(enc, resp)) {
-      if (x.p.tipo === 'texto') {
-        if (x.textos.length) partes.push({ p: `**${x.p.texto}**` }, { ul: x.textos.slice(0, 6).map((t) => (enc.anonima ? t.t : `${nombreDe(enc, t.persona)}: ${t.t}`)) });
+      if (x.textos.length) {
+        partes.push(
+          { p: `**${x.p.texto}**` },
+          {
+            ul: x.textos
+              .slice(0, 6)
+              .map((t) => (enc.anonima ? t.t : `${nombreDe(enc, t.persona)}: ${t.t}`))
+              .concat(x.textos.length > 6 ? [E ? `…and ${x.textos.length - 6} more` : `…y ${x.textos.length - 6} más`] : [])
+          }
+        );
         continue;
       }
+      if (x.filas.length) {
+        partes.push(
+          { p: `**${x.p.texto}**` },
+          {
+            ul: x.filas.map(
+              (f) =>
+                `${f.f}: ${
+                  f.cols
+                    .filter((c) => c.n)
+                    .map((c) => `${c.c} **${c.n}**`)
+                    .join(', ') || '—'
+                }`
+            )
+          }
+        );
+        continue;
+      }
+      if (!x.opciones.length) continue;
+      const escala = x.p.tipo === 'escala' || x.p.tipo === 'estrellas';
       const ul = x.opciones
         .filter((o) => o.n > 0)
         .sort((a, b) => b.n - a.n)
-        .map((o) => `${x.p.tipo === 'escala' ? `${CARITAS[o.o - 1]} ${o.o}` : o.o}: **${o.n}** (${o.pct}%)`);
-      partes.push({ p: `**${x.p.texto}**${x.promedio != null ? ` — ${E ? 'average' : 'promedio'} ${x.promedio} ${E ? 'of' : 'de'} 5` : ''}` }, { ul });
-      if (x.ganadoras.length === 1 && x.p.tipo !== 'escala') partes.push({ p: E ? `Most chose: **${x.ganadoras[0]}**.` : `La mayoría escogió: **${x.ganadoras[0]}**.` });
-      else if (x.ganadoras.length > 1 && x.p.tipo !== 'escala') partes.push({ p: E ? `It's a tie: ${x.ganadoras.join(' / ')}.` : `Hay empate: ${x.ganadoras.join(' / ')}.` });
+        .map((o) => `${etiquetaCategoria(x.p, o.o)}: **${o.n}** (${o.pct}%)`);
+      const max = x.p.tipo === 'estrellas' ? x.p.estrellas || 5 : x.p.escala ? x.p.escala.a : 5;
+      partes.push({ p: `**${x.p.texto}**${x.promedio != null ? ` — ${E ? 'average' : 'promedio'} ${x.promedio} ${E ? 'of' : 'de'} ${max}` : ''}` }, { ul });
+      if (x.otros.length) partes.push({ ul: x.otros.slice(0, 5).map((t) => `${E ? 'Other' : 'Otro'}: ${t.t}${enc.anonima ? '' : ` (${nombreDe(enc, t.persona)})`}`) });
+      if (x.ganadoras.length === 1 && !escala) partes.push({ p: E ? `Most chose: **${x.ganadoras[0]}**.` : `La mayoría escogió: **${x.ganadoras[0]}**.` });
+      else if (x.ganadoras.length > 1 && !escala) partes.push({ p: E ? `It's a tie: ${x.ganadoras.join(' / ')}.` : `Hay empate: ${x.ganadoras.join(' / ')}.` });
     }
   if (!enc.anonima && q.faltan.length && q.faltan.length <= 12) partes.push({ p: E ? `Still missing: ${q.faltan.map((p) => p.n).join(', ')}.` : `Faltan: ${q.faltan.map((p) => p.n).join(', ')}.` });
   else if (!enc.anonima && q.faltan.length) partes.push({ p: E ? `${q.faltan.length} people still haven't answered.` : `Faltan ${q.faltan.length} personas por responder.` });

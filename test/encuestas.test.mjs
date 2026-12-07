@@ -21,7 +21,8 @@ ok(L.PLANTILLAS.every((p) => p.crear().preguntas.every((q) => /^p[0-9a-z]{1,12}$
 const ids = new Set(L.PLANTILLAS.flatMap((p) => p.crear().preguntas.map((q) => q.id)));
 ok(ids.size === L.PLANTILLAS.reduce((n, p) => n + p.crear().preguntas.length, 0), 'ids de preguntas no se repiten');
 ok(L.problemasEncuesta({ titulo: '', preguntas: [] }).length === 2, 'pide título y preguntas');
-ok(L.problemasEncuesta({ titulo: 'x', preguntas: [{ tipo: 'una', texto: 'a', opciones: ['uno', ' '] }] }).some((x) => x.includes('2 opciones')), 'pide 2 opciones');
+ok(L.problemasEncuesta({ titulo: 'x', preguntas: [{ tipo: 'una', texto: 'a', opciones: [' ', ''] }] }).some((x) => x.includes('al menos una opción')), 'pide al menos una opción');
+ok(L.PLANTILLAS.map((p) => p.k).join() === 'navidad,blanco', 'solo quedan el almuerzo y en blanco');
 const g = L.paraGuardar({ ...nav, anonima: true, personas: [{ id: 'a', n: 'A' }], preguntas: [{ id: 'p1', tipo: 'una', texto: ' ¿x? ', opciones: ['a', ' ', 'b '], obligatoria: true }] });
 ok(g.personas.length === 0 && g.preguntas[0].texto === '¿x?' && g.preguntas[0].opciones.join() === 'a,b', 'paraGuardar limpia');
 
