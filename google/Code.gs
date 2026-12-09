@@ -1,4 +1,4 @@
-const VERSION = 10;
+const VERSION = 11;
 const HOJA = 'Ninos';
 const HOJA_FOTOS = 'Fotos';
 const HOJA_CASAS = 'Casas';
@@ -561,7 +561,15 @@ function limpiarPersona(p) {
 function guardarPersonal(lista) {
   if (!Array.isArray(lista) || lista.length > MAX_PERSONAL) throw new Error('personal');
   const vistos = {};
-  const limpia = lista.map(limpiarPersona).filter(function (p) {
+  const antes = {};
+  (leerPersonal().lista || []).forEach(function (p) {
+    if (p && p.id && p.area) antes[p.id] = p.area;
+  });
+  const limpia = lista.map(function (p) {
+    const o = limpiarPersona(p);
+    if (o && !o.area && antes[o.id] && !(p && Object.prototype.hasOwnProperty.call(p, 'area'))) o.area = antes[o.id];
+    return o;
+  }).filter(function (p) {
     if (!p || vistos[p.id]) return false;
     vistos[p.id] = true;
     return true;

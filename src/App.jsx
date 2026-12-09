@@ -21,12 +21,12 @@ import { descargar, abrirPdf, extension, leerBytes, MIME, nombreSeguro } from '.
 import { MESES, fechaCorta } from './lib/text.js';
 import { aAnalisis, normalizarConfig, normalizarHorario, partesMes } from './lib/horarioApp.js';
 import { leerConexion, llamar } from './lib/ninos.js';
-import { hayPendiente, marcarPendiente, mezclarPersonal, mismaLista, paraGuardar, leerQuitadas, anotarQuitadas, limpiarQuitadas } from './lib/personalNube.js';
+import { hayPendiente, marcarPendiente, mezclarPersonal, mismaLista, paraGuardar, leerQuitadas, anotarQuitadas, limpiarQuitadas, anotarAreas, leerAreasCambiadas, limpiarAreasCambiadas } from './lib/personalNube.js';
 import { quitadas } from './lib/ausencias.js';
 
 const TABS = ['inicio', 'acuerdos', 'casas', 'menu', 'ninos', 'horario', 'control'];
 const DIC_KEY = 'oficina-hacienda.diccionario.v1';
-const VERSION = '1.36';
+const VERSION = '1.37';
 
 function leerTab() {
   const h = (location.hash || '').replace('#', '');
@@ -142,6 +142,7 @@ export default function App() {
       if (personalRef.current === lista) {
         marcarPendiente(false);
         limpiarQuitadas();
+        limpiarAreasCambiadas();
       } else if (!espera.current) espera.current = setTimeout(() => subirNube(personalRef.current), 300);
     } catch (err) {
       setNube(err.codigo === 'sesion' ? { estado: 'local' } : { estado: 'error', mensaje: err.message || 'No se pudo guardar en Google.' });
@@ -157,7 +158,7 @@ export default function App() {
       const servidor = r.datos && Array.isArray(r.datos.lista) ? r.datos.lista : null;
       const local = personalRef.current;
       const version = +r.version || 0;
-      const final = servidor ? mezclarPersonal(servidor, local, hayPendiente(), { quitadas: leerQuitadas(), ausSoloLocal: version > 0 && version < 8, areaSoloLocal: version > 0 && version < 9 }) : local;
+      const final = servidor ? mezclarPersonal(servidor, local, hayPendiente(), { quitadas: leerQuitadas(), areasCambiadas: leerAreasCambiadas(), ausSoloLocal: version > 0 && version < 8, areaSoloLocal: version > 0 && version < 9 }) : local;
       if (final !== local) {
         setPersonalState(final);
         setGuardadoOk(guardarPersonal(final));
@@ -169,6 +170,7 @@ export default function App() {
       } else {
         marcarPendiente(false);
         limpiarQuitadas();
+        limpiarAreasCambiadas();
         setNube({ estado: 'ok', version });
       }
     } catch (err) {
@@ -194,6 +196,7 @@ export default function App() {
   const setPersonal = useCallback((lista) => {
     if (lista === personalRef.current) return;
     anotarQuitadas(quitadas(personalRef.current, lista));
+    anotarAreas(personalRef.current, lista);
     personalRef.current = lista;
     setPersonalState(lista);
     setGuardadoOk(guardarPersonal(lista));

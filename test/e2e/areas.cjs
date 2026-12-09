@@ -66,6 +66,17 @@ const { iniciar } = require('./arnes.cjs');
   await p.reload();
   await p.waitForSelector('#areas [data-area="Mantenimiento"] .ar-chip[data-id="tania"]', { timeout: 3000 });
   ok(true, 'al recargar salen en su área de inmediato');
+  await p.evaluate(() => {
+    const l = JSON.parse(localStorage.getItem('oficina-hacienda.personal.v1') || '[]').map(({ area, ...x }) => x);
+    localStorage.setItem('oficina-hacienda.personal.v1', JSON.stringify(l));
+    localStorage.setItem('oficina-hacienda.personal.pendiente', '1');
+    localStorage.removeItem('oficina-hacienda.areas.cambiadas');
+  });
+  await p.reload();
+  await p.waitForSelector('#areas [data-area="Mantenimiento"] .ar-chip[data-id="tania"]', { timeout: 15000 });
+  await p.waitForTimeout(2000);
+  const tras = (dato('personal') || { lista: [] }).lista;
+  ok(tras.find((x) => x.id === 'tania').area === 'Mantenimiento' && tras.find((x) => x.id === 'ingrit').area === 'Mantenimiento', 'una computadora con datos viejos y cambios sin subir ya no borra las áreas');
   await p.evaluate(() => localStorage.clear());
   await p.reload();
   await entrar().catch(() => {});

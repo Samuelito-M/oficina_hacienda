@@ -3,9 +3,46 @@ import { unirAus } from './ausencias.js';
 
 const K_PENDIENTE = 'oficina-hacienda.personal.pendiente';
 const K_QUITADAS = 'oficina-hacienda.ausencias.quitadas';
+const K_AREAS = 'oficina-hacienda.areas.cambiadas';
+
+export function leerAreasCambiadas() {
+  try {
+    const m = JSON.parse(localStorage.getItem(K_AREAS) || '{}');
+    return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+  } catch {
+    return {};
+  }
+}
+
+export function anotarAreas(antes, despues) {
+  const viejas = new Map((antes || []).map((p) => [p.id, p.area || '']));
+  const m = leerAreasCambiadas();
+  let cambio = false;
+  for (const p of despues || []) {
+    const a = p.area || '';
+    if (viejas.has(p.id) ? viejas.get(p.id) !== a : !!a) {
+      m[p.id] = a;
+      cambio = true;
+    }
+  }
+  if (!cambio) return;
+  try {
+    localStorage.setItem(K_AREAS, JSON.stringify(m));
+  } catch {
+    return;
+  }
+}
+
+export function limpiarAreasCambiadas() {
+  try {
+    localStorage.removeItem(K_AREAS);
+  } catch {
+    return;
+  }
+}
 const base = new Set(PERSONAL_BASE.map((p) => p.id));
 
-export const paraGuardar = (lista) => lista.map(({ id, nombre, alias, fijo, casa, completo, cedula, hasta, aus, hor, area }) => ({ id, nombre, alias: alias || [], fijo: !!fijo, casa: casa || '', completo: completo || '', cedula: cedula || '', hasta: hasta || '', ...(area ? { area } : {}), ...(aus && aus.length ? { aus } : {}), ...(hor ? { hor } : {}) }));
+export const paraGuardar = (lista) => lista.map(({ id, nombre, alias, fijo, casa, completo, cedula, hasta, aus, hor, area }) => ({ id, nombre, alias: alias || [], fijo: !!fijo, casa: casa || '', completo: completo || '', cedula: cedula || '', hasta: hasta || '', area: area || '', ...(aus && aus.length ? { aus } : {}), ...(hor ? { hor } : {}) }));
 
 export const mismaLista = (a, b) => JSON.stringify(paraGuardar(a)) === JSON.stringify(paraGuardar(b));
 
@@ -17,8 +54,14 @@ export function mezclarPersonal(servidor, local, ganaLocal, opciones = {}) {
   if (ganaLocal) {
     const ids = new Set(local.map((p) => p.id));
     const nubePorId = new Map(nube.map((p) => [p.id, p]));
-    const unidos = local.map((l) => {
-      const n = nubePorId.get(l.id);
+    const cambiadas = opciones.areasCambiadas || {};
+    const unidos = local.map((l0) => {
+      const n = nubePorId.get(l0.id);
+      let l = l0;
+      if (n && !(l0.id in cambiadas) && (n.area || '') !== (l0.area || '')) {
+        const { area: _a, ...resto } = l0;
+        l = n.area ? { ...resto, area: n.area } : resto;
+      }
       if (!n || !n.aus || !n.aus.length) return l;
       const aus = unirAus(l.aus, n.aus, sin, l.id);
       return aus.length === (l.aus || []).length ? l : { ...l, aus };

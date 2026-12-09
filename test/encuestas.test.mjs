@@ -176,3 +176,26 @@ ok(P.nuevaPersonaArea([], 'Ana', 'cocina').area === 'Cocina', 'el nombre del ár
   ok(P.cargarPersonal().find((p) => p.id === 'ivanka').area === 'Escolar', 'el área se guarda también en la computadora (no se pierde al recargar)');
   delete globalThis.localStorage;
 }
+{
+  const N4 = await import('../src/lib/personalNube.js');
+  const servidor = N4.paraGuardar(P.normalizarPersonal([{ id: 'ivanka', nombre: 'Ivanka', area: 'Escolar' }, { id: 'jorge', nombre: 'Jorge', area: 'Mantenimiento' }]));
+  const viejaLocal = P.normalizarPersonal([{ id: 'ivanka', nombre: 'Ivanka' }, { id: 'jorge', nombre: 'Jorge' }]);
+  const m = N4.mezclarPersonal(servidor, viejaLocal, true, { areasCambiadas: {} });
+  ok(m.find((p) => p.id === 'ivanka').area === 'Escolar' && m.find((p) => p.id === 'jorge').area === 'Mantenimiento', 'una computadora con datos viejos ya no borra las áreas de Google');
+  const m2 = N4.mezclarPersonal(servidor, viejaLocal, true, { areasCambiadas: { jorge: '' } });
+  ok(m2.find((p) => p.id === 'ivanka').area === 'Escolar' && !m2.find((p) => p.id === 'jorge').area, 'pero si aquí lo pasaste a Casas, se respeta');
+  ok(N4.paraGuardar([{ id: 'x', nombre: 'X' }])[0].area === '', 'la app manda el área aunque sea Casas');
+  const mem = {};
+  globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => (mem[k] = String(v)), removeItem: (k) => delete mem[k] };
+  N4.anotarAreas([{ id: 'a', area: '' }, { id: 'b', area: 'Oficina' }], [{ id: 'a', area: 'Escolar' }, { id: 'b', area: 'Oficina' }]);
+  ok(JSON.stringify(N4.leerAreasCambiadas()) === '{"a":"Escolar"}', 'se anotan solo las áreas que cambiaron');
+  N4.limpiarAreasCambiadas();
+  delete globalThis.localStorage;
+  const S5 = crear(path.resolve('google/Code.gs'));
+  S5.props.CLAVE = 'K';
+  const t5 = S5.call({ accion: 'entrar', clave: 'K' }).token;
+  S5.call({ accion: 'guardarPersonal', token: t5, lista: [{ id: 'ivanka', nombre: 'Ivanka', area: 'Escolar' }, { id: 'jorge', nombre: 'Jorge', area: 'Mantenimiento' }] });
+  S5.call({ accion: 'guardarPersonal', token: t5, lista: [{ id: 'ivanka', nombre: 'Ivanka' }, { id: 'jorge', nombre: 'Jorge', area: '' }] });
+  const g5 = S5.call({ accion: 'personal', token: t5 }).datos.lista;
+  ok(g5.find((p) => p.id === 'ivanka').area === 'Escolar' && !g5.find((p) => p.id === 'jorge').area, 'Google no borra un área si la app vieja no la manda, pero sí si la nueva dice Casas');
+}
