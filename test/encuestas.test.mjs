@@ -168,3 +168,11 @@ ok(P.nuevaPersonaArea([], 'Ana', 'cocina').area === 'Cocina', 'el nombre del ár
   const b2 = E.agregarACasas(cfg, 'Pedro', 'aux');
   ok(b2.config.personal.length === 2 && b2.id === 'pedro', 'agregar a Casas');
 }
+{
+  const mem = {};
+  globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => (mem[k] = String(v)), removeItem: (k) => delete mem[k] };
+  const l = P.normalizarPersonal([{ id: 'ivanka', nombre: 'Ivanka', area: 'Escolar' }]);
+  P.guardarPersonal(l);
+  ok(P.cargarPersonal().find((p) => p.id === 'ivanka').area === 'Escolar', 'el área se guarda también en la computadora (no se pierde al recargar)');
+  delete globalThis.localStorage;
+}

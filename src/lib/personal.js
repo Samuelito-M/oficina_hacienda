@@ -73,7 +73,7 @@ export function guardarPersonal(lista) {
   try {
     localStorage.setItem(
       KEY,
-      JSON.stringify(lista.map(({ id, nombre, alias, fijo, casa, completo, cedula, hasta, aus, hor }) => ({ id, nombre, alias, fijo, casa, completo, cedula, hasta, aus, hor })))
+      JSON.stringify(lista.map(({ id, nombre, alias, fijo, casa, completo, cedula, hasta, aus, hor, area }) => ({ id, nombre, alias, fijo, casa, completo, cedula, hasta, aus, hor, ...(area ? { area } : {}) })))
     );
     return true;
   } catch {
