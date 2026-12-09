@@ -1,4 +1,4 @@
-const VERSION = 12;
+const VERSION = 13;
 const HOJA = 'Ninos';
 const HOJA_FOTOS = 'Fotos';
 const HOJA_CASAS = 'Casas';
@@ -24,6 +24,15 @@ const HOJA_RESPUESTAS = 'Respuestas';
 const MAX_ENCUESTA = 45000;
 const MAX_ENCUESTAS = 200;
 const MAX_RESPUESTAS = 1000;
+const HOJA_REPORTES = 'Reportes diarios';
+const COLUMNAS_REPORTES = ['fecha', 'nino', 'nombre', 'casa', 'puntos', 'color', 'porque', 'positivo', 'negativo', 'observacion', 'ficha', 'ausente', 'motivo', 'quien', 'guardado'];
+const CASAS_REPORTE = ['Casa 1', 'Casa 2', 'Casa 3', 'Casa 4', 'Casa Esther'];
+const FICHAS_REPORTE = ['Muy leve', 'Leve', 'Grave', 'Muy grave'];
+const HORA_CIERRE = 9;
+const CLAVES_ROL = { casas: 'CLAVE_CASAS', reportes: 'CLAVE_REPORTES' };
+const DIAS_REPORTES_DEFECTO = 70;
+const MAX_DIAS_REPORTES = 400;
+const FILAS_RECIENTES = 1500;
 
 function doGet() {
   return ContentService.createTextOutput('Oficina Hacienda: servicio activo.');
@@ -42,7 +51,19 @@ function doPost(e) {
 
 function atender(datos) {
   const accion = String(datos.accion || '');
-  if (accion === 'entrar') return entrar(String(datos.clave || ''));
+  if (accion === 'entrar') return entrar(String(datos.clave || ''), String(datos.para || ''));
+  if (accion === 'reporteInicio' || accion === 'reporteDia' || accion === 'reporteGuardar') {
+    const rol = rolDe(String(datos.token || ''));
+    if (rol !== 'casas' && rol !== 'oficina') return { ok: false, error: 'sesion', mensaje: 'La clave cambió o tu sesión venció. Vuelve a escribir la clave de las casas.' };
+    if (accion === 'reporteInicio') return conErrores(function () { return Object.assign({ ok: true, version: VERSION }, reporteInicio()); });
+    if (accion === 'reporteDia') return conErrores(function () { return { ok: true, reportes: reporteDia(String(datos.casa || ''), String(datos.fecha || ''), rol) }; });
+    return conCandado(function () { return { ok: true, reporte: guardarReporte(datos, rol) }; });
+  }
+  if (accion === 'reportesVer') {
+    const rol2 = rolDe(String(datos.token || ''));
+    if (rol2 !== 'reportes' && rol2 !== 'oficina') return { ok: false, error: 'sesion', mensaje: 'La clave cambió o tu sesión venció. Vuelve a escribir la clave de reportes.' };
+    return conErrores(function () { return Object.assign({ ok: true, version: VERSION, rol: rol2 }, reportesVer(String(datos.desde || ''), String(datos.hasta || ''))); });
+  }
   if (accion === 'encuestaVer') return encuestaPublica(String(datos.id || ''));
   if (accion === 'encuestaResponder') return conCandado(function () { return responderEncuesta(datos); });
   if (!tokenValido(String(datos.token || ''))) return { ok: false, error: 'sesion', mensaje: 'Tu sesión venció o la clave cambió. Vuelve a escribir la clave.' };
@@ -77,6 +98,8 @@ function atender(datos) {
   if (accion === 'albumBorrar') return conCandado(() => conDrive(() => ({ ok: borrarDelAlbum(String(datos.id || '')) })));
   if (accion === 'caras') return { ok: true, caras: leerCaras() };
   if (accion === 'guardarCaras') return conCandado(() => ({ ok: true, guardadas: guardarCaras(datos.nuevas) }));
+  if (accion === 'clavesReportes') return { ok: true, version: VERSION, claves: estadoClaves() };
+  if (accion === 'guardarClaveReporte') return conCandado(function () { return { ok: true, claves: guardarClaveRol(String(datos.rol || ''), String(datos.clave || '')) }; });
   if (accion === 'guardarCasa') return conCandado(() => ({ ok: true, casa: guardarCasa(datos.casa || {}) }));
   return { ok: false, error: 'Acción desconocida.' };
 }
@@ -111,18 +134,60 @@ function igualesSeguro(a, b) {
   return r === 0;
 }
 
-function entrar(clave) {
+function entrar(clave, para) {
   const cache = CacheService.getScriptCache();
   const fallos = Number(cache.get('fallos') || 0);
   if (fallos >= MAX_FALLOS) return { ok: false, error: 'bloqueado', mensaje: `Demasiados intentos. Espera ${MINUTOS_BLOQUEO} minutos y prueba otra vez.` };
-  const guardada = claveGuardada();
-  if (!guardada) return { ok: false, error: 'sin-clave', mensaje: 'Todavía no hay clave configurada en la hoja de Google.' };
-  if (!igualesSeguro(clave, guardada)) {
+  const conRol = para === 'casas' || para === 'reportes';
+  if (!claveGuardada() && !conRol) return { ok: false, error: 'sin-clave', mensaje: 'Todavía no hay clave configurada en la hoja de Google.' };
+  let rol = '';
+  ['oficina', 'casas', 'reportes'].forEach(function (r) {
+    const c = claveDe(r);
+    if (!rol && c && igualesSeguro(clave, c)) rol = r;
+  });
+  if (!rol) {
     cache.put('fallos', String(fallos + 1), MINUTOS_BLOQUEO * 60);
+    if (conRol && !claveDe(para)) return { ok: false, error: 'sin-clave', mensaje: 'La oficina todavía no ha puesto esta clave. Pídela en la oficina.' };
     return { ok: false, error: 'clave', mensaje: 'La clave no es correcta.' };
   }
+  if (rol !== 'oficina' && rol !== para) return { ok: false, error: 'clave-otra', mensaje: rol === 'casas' ? 'Esa clave es solo para el reporte diario de las casas. Ábrelo con el link de las casas.' : 'Esa clave es solo para ver los reportes de los niños. Ábrelos con el link de reportes.' };
   const expira = Date.now() + DIAS_SESION * 24 * 60 * 60 * 1000;
-  return { ok: true, token: expira + '.' + firmar(String(expira)), expira: expira };
+  if (rol === 'oficina') return { ok: true, token: expira + '.' + firmar(String(expira)), expira: expira, rol: rol };
+  return { ok: true, token: rol + '.' + expira + '.' + firmarRol(rol, String(expira)), expira: expira, rol: rol };
+}
+
+function claveDe(rol) {
+  if (rol === 'oficina') return claveGuardada();
+  if (!Object.prototype.hasOwnProperty.call(CLAVES_ROL, rol)) return '';
+  return String(propiedades().getProperty(CLAVES_ROL[rol]) || '');
+}
+
+function firmarRol(rol, texto) {
+  const bytes = Utilities.computeHmacSha256Signature(rol + '.' + texto, secreto() + '|' + rol + '|' + claveDe(rol));
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
+}
+
+function rolDe(token) {
+  const p = String(token || '').split('.');
+  if (p.length === 2) return tokenValido(token) ? 'oficina' : '';
+  if (p.length !== 3 || !Object.prototype.hasOwnProperty.call(CLAVES_ROL, p[0])) return '';
+  const expira = Number(p[1]);
+  if (!expira || expira < Date.now() || !claveDe(p[0])) return '';
+  return igualesSeguro(p[2], firmarRol(p[0], p[1])) ? p[0] : '';
+}
+
+function estadoClaves() {
+  return { casas: !!claveDe('casas'), reportes: !!claveDe('reportes') };
+}
+
+function guardarClaveRol(rol, clave) {
+  if (!Object.prototype.hasOwnProperty.call(CLAVES_ROL, rol)) throw new Error('clave-rol');
+  const c = String(clave || '').trim();
+  if (c && c.length < 4) throw new Error('clave-corta');
+  if (c.length > 60) throw new Error('clave-larga');
+  if (c && ['oficina', 'casas', 'reportes'].some(function (r) { return r !== rol && claveDe(r) === c; })) throw new Error('clave-repetida');
+  propiedades().setProperty(CLAVES_ROL[rol], c);
+  return estadoClaves();
 }
 
 function tokenValido(token) {
@@ -134,12 +199,39 @@ function tokenValido(token) {
   return igualesSeguro(partes[1], firmar(partes[0]));
 }
 
+const ERRORES_REPORTE = {
+  'reporte-fecha': 'Ese día ya se cerró. El reporte se puede llenar hasta las 9:00 del día siguiente.',
+  'reporte-nino': 'Ese niño ya no está en la lista de la casa. Recarga la página.',
+  'reporte-quien': 'Escoge tu nombre.',
+  'reporte-motivo': 'Escoge por qué no estuvo.',
+  'reporte-puntos': 'Los puntos van de 0 a 10.',
+  'reporte-porque': 'Escribe por qué perdió puntos.',
+  'reporte-positivo': 'Escribe el punto positivo del día.',
+  'reporte-negativo': 'Escribe el punto negativo del día.',
+  'reporte-ficha': 'Escoge el tipo de ficha.',
+  'reporte-casa': 'Escoge la casa.',
+  'clave-rol': 'Esa clave no existe.',
+  'clave-corta': 'La clave debe tener al menos 4 letras o números.',
+  'clave-larga': 'La clave es demasiado larga.',
+  'clave-repetida': 'Esa clave ya se usa para otra cosa. Escoge una diferente.'
+};
+
+function conErrores(fn) {
+  try {
+    return fn();
+  } catch (err) {
+    const m = err && err.message;
+    return { ok: false, error: ERRORES_REPORTE[m] || 'No se pudo completar. Intenta otra vez.' };
+  }
+}
+
 function conCandado(fn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return { ok: false, error: 'Otra persona está guardando. Intenta en unos segundos.' };
   try {
     return fn();
   } catch (err) {
+    if (err && Object.prototype.hasOwnProperty.call(ERRORES_REPORTE, err.message)) return { ok: false, error: ERRORES_REPORTE[err.message] };
     if (err && err.message === 'nombre') return { ok: false, error: 'Falta el nombre.' };
     if (err && err.message === 'fecha') return { ok: false, error: 'La fecha de cumpleaños no es válida.' };
     if (err && err.message === 'foto') return { ok: false, error: 'La foto no es válida o es muy grande.' };
@@ -525,6 +617,7 @@ function prepararHoja() {
   mapa(hojaCon(HOJA_CASAS, COLUMNAS_CASAS), COLUMNAS_CASAS);
   hojaCon(HOJA_ALBUM, COLUMNAS_ALBUM);
   hojaCon(HOJA_CARAS, ['id', 'datos', 'actualizado']);
+  hojaCon(HOJA_REPORTES, COLUMNAS_REPORTES);
   secreto();
 }
 
@@ -1172,6 +1265,256 @@ function resultadosEncuesta(id) {
   const e = encuestaPorId(id);
   if (!e) return { ok: false, error: 'no-existe', mensaje: 'Esa encuesta no existe.' };
   return { ok: true, encuesta: Object.assign({}, e, { abierta: estaAbierta(e) }), respuestas: respuestasDe(e.id) };
+}
+
+function ahoraEc() {
+  const d = new Date(Date.now() - 5 * 3600000);
+  return { fecha: d.toISOString().slice(0, 10), hora: d.getUTCHours() };
+}
+
+function sumarDias(fecha, n) {
+  const d = new Date(fecha + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function esDia(v) {
+  return /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(v || ''));
+}
+
+function diasAbiertos() {
+  const a = ahoraEc();
+  const out = [a.fecha];
+  if (a.hora < HORA_CIERRE) out.push(sumarDias(a.fecha, -1));
+  return out;
+}
+
+function fechaReporte(fecha, rol) {
+  if (!esDia(fecha)) throw new Error('reporte-fecha');
+  if (rol === 'oficina') {
+    if (fecha > ahoraEc().fecha) throw new Error('reporte-fecha');
+    return fecha;
+  }
+  if (diasAbiertos().indexOf(fecha) < 0) throw new Error('reporte-fecha');
+  return fecha;
+}
+
+function colorReporte(p) {
+  return p >= 8 ? 'Azul' : p >= 6 ? 'Verde' : p >= 4 ? 'Amarillo' : p >= 2 ? 'Naranja' : 'Rojo';
+}
+
+function ninosParaReporte() {
+  const h = hoja();
+  const m = mapa(h, COLUMNAS);
+  return filasDe(h, m)
+    .filter(function (f) {
+      return f[m.id] && f[m.casa];
+    })
+    .map(function (f) {
+      return { id: f[m.id], nombre: f[m.nombre], casa: f[m.casa] };
+    });
+}
+
+function casasDeNinos(ninos) {
+  const extra = [];
+  ninos.forEach(function (n) {
+    if (CASAS_REPORTE.indexOf(n.casa) < 0 && extra.indexOf(n.casa) < 0) extra.push(n.casa);
+  });
+  return CASAS_REPORTE.filter(function (c) {
+    return ninos.some(function (n) {
+      return n.casa === c;
+    });
+  }).concat(extra.sort());
+}
+
+function nombresPersonal(filas) {
+  const n = {};
+  filas.forEach(function (f) {
+    if (f[0] !== 'config') return;
+    const c = parsear(f[1]);
+    (c && Array.isArray(c.personal) ? c.personal : []).forEach(function (p) {
+      if (p && p.id && p.n) n[p.id] = String(p.n);
+    });
+  });
+  filas.forEach(function (f) {
+    if (f[0] !== 'personal') return;
+    const d = parsear(f[1]);
+    (d && Array.isArray(d.lista) ? d.lista : []).forEach(function (p) {
+      if (p && p.id && p.nombre) n[p.id] = String(p.nombre);
+    });
+  });
+  return n;
+}
+
+function cuidadoresDe(fecha, filas, nombres) {
+  const out = {};
+  const f = filas.filter(function (x) {
+    return x[0] === fecha.slice(0, 7);
+  })[0];
+  const h = f ? parsear(f[1]) : null;
+  const dia = h && h.dias ? h.dias[String(+fecha.slice(8))] : null;
+  if (!dia || typeof dia !== 'object') return out;
+  CASAS_REPORTE.forEach(function (c) {
+    const ns = (Array.isArray(dia[c]) ? dia[c] : [])
+      .map(function (id) {
+        const t = String(id || '');
+        return t.indexOf('x:') === 0 ? texto(t.slice(2), 40) : texto(nombres[t] || '', 60);
+      })
+      .filter(String);
+    if (ns.length) out[c] = ns;
+  });
+  return out;
+}
+
+function reporteInicio() {
+  const dias = diasAbiertos();
+  const ninos = ninosParaReporte();
+  const filas = filasHorarios();
+  const nombres = nombresPersonal(filas);
+  const cuidadores = {};
+  dias.forEach(function (f) {
+    cuidadores[f] = cuidadoresDe(f, filas, nombres);
+  });
+  return {
+    hoy: dias[0],
+    dias: dias,
+    cierre: HORA_CIERRE,
+    cuidadores: cuidadores,
+    casas: casasDeNinos(ninos).map(function (c) {
+      return {
+        casa: c,
+        ninos: ninos
+          .filter(function (n) {
+            return n.casa === c;
+          })
+          .map(function (n) {
+            return { id: n.id, nombre: n.nombre };
+          })
+      };
+    })
+  };
+}
+
+function hojaReportes() {
+  return hojaCon(HOJA_REPORTES, COLUMNAS_REPORTES);
+}
+
+function aReporte(o) {
+  const r = { fecha: o.fecha, nino: o.nino, nombre: o.nombre, casa: o.casa, quien: o.quien, guardado: o.guardado };
+  if (o.ausente === 'si') {
+    r.ausente = true;
+    r.motivo = o.motivo;
+    return r;
+  }
+  r.puntos = Number(o.puntos);
+  ['porque', 'positivo', 'negativo', 'observacion', 'ficha'].forEach(function (k) {
+    if (o[k]) r[k] = o[k];
+  });
+  return r;
+}
+
+function filasReportes(soloRecientes) {
+  const h = hojaReportes();
+  const m = mapa(h, COLUMNAS_REPORTES);
+  const n = h.getLastRow() - 1;
+  if (n < 1) return [];
+  const desde = soloRecientes ? Math.max(0, n - FILAS_RECIENTES) : 0;
+  return h
+    .getRange(2 + desde, 1, n - desde, m.__ancho)
+    .getDisplayValues()
+    .map(function (f) {
+      return aObjeto(f, m, COLUMNAS_REPORTES);
+    })
+    .filter(function (o) {
+      return esDia(o.fecha) && o.nino && (o.ausente === 'si' || o.puntos !== '');
+    })
+    .map(aReporte);
+}
+
+function reporteDia(casa, fecha, rol) {
+  const f = fechaReporte(fecha, rol);
+  const ids = {};
+  ninosParaReporte().forEach(function (n) {
+    if (n.casa === casa) ids[n.id] = true;
+  });
+  if (!casa) throw new Error('reporte-casa');
+  return filasReportes(rol !== 'oficina').filter(function (r) {
+    return r.fecha === f && (ids[r.nino] || r.casa === casa);
+  });
+}
+
+function guardarReporte(d, rol) {
+  const fecha = fechaReporte(String(d.fecha || ''), rol);
+  const nino = ninosParaReporte().filter(function (n) {
+    return n.id === String(d.nino || '');
+  })[0];
+  if (!nino) throw new Error('reporte-nino');
+  const r = d.reporte && typeof d.reporte === 'object' ? d.reporte : {};
+  const quien = texto(d.quien, 60);
+  if (!quien) throw new Error('reporte-quien');
+  const o = { fecha: fecha, nino: nino.id, nombre: nino.nombre, casa: nino.casa, puntos: '', color: '', porque: '', positivo: '', negativo: '', observacion: '', ficha: '', ausente: '', motivo: '', quien: quien, guardado: new Date().toISOString() };
+  if (r.ausente) {
+    o.ausente = 'si';
+    o.motivo = texto(r.motivo, 80);
+    if (!o.motivo) throw new Error('reporte-motivo');
+  } else {
+    const p = Number(r.puntos);
+    if (r.puntos === '' || r.puntos == null || !(p >= 0 && p <= 10) || Math.floor(p) !== p) throw new Error('reporte-puntos');
+    o.puntos = String(p);
+    o.color = colorReporte(p);
+    o.porque = p < 10 ? texto(r.porque, 400) : '';
+    if (p < 10 && !o.porque) throw new Error('reporte-porque');
+    o.positivo = texto(r.positivo, 600);
+    if (!o.positivo) throw new Error('reporte-positivo');
+    o.negativo = texto(r.negativo, 600);
+    if (p < 10 && !o.negativo) throw new Error('reporte-negativo');
+    o.observacion = texto(r.observacion, 1000);
+    const fi = String(r.ficha || '');
+    if (fi && FICHAS_REPORTE.indexOf(fi) < 0) throw new Error('reporte-ficha');
+    o.ficha = fi;
+  }
+  const h = hojaReportes();
+  const m = mapa(h, COLUMNAS_REPORTES);
+  const n = h.getLastRow() - 1;
+  let fila = -1;
+  if (n > 0) {
+    const fechas = h.getRange(2, m.fecha + 1, n, 1).getDisplayValues();
+    const ninos = h.getRange(2, m.nino + 1, n, 1).getDisplayValues();
+    for (let i = n - 1; i >= 0; i--) {
+      if (fechas[i][0] === o.fecha && ninos[i][0] === o.nino) {
+        fila = i + 2;
+        break;
+      }
+    }
+  }
+  if (fila < 0) {
+    fila = n + 2;
+    if (typeof h.getMaxRows === 'function' && typeof h.insertRowsAfter === 'function' && fila > h.getMaxRows()) h.insertRowsAfter(h.getMaxRows(), 500);
+  }
+  const valores = aFila(o, m, COLUMNAS_REPORTES, m.__ancho);
+  h.getRange(fila, 1, 1, valores.length).setNumberFormat('@').setValues([valores]);
+  return aReporte(o);
+}
+
+function reportesVer(desde, hasta) {
+  const a = ahoraEc();
+  const h2 = esDia(hasta) && hasta <= a.fecha ? hasta : a.fecha;
+  let d2 = esDia(desde) ? desde : sumarDias(h2, -DIAS_REPORTES_DEFECTO);
+  if (d2 > h2) d2 = h2;
+  if (d2 < sumarDias(h2, -MAX_DIAS_REPORTES)) d2 = sumarDias(h2, -MAX_DIAS_REPORTES);
+  const ninos = ninosParaReporte();
+  return {
+    desde: d2,
+    hasta: h2,
+    hoy: a.fecha,
+    abiertos: diasAbiertos(),
+    cierre: HORA_CIERRE,
+    ninos: ninos,
+    casas: casasDeNinos(ninos),
+    reportes: filasReportes(false).filter(function (r) {
+      return r.fecha >= d2 && r.fecha <= h2;
+    })
+  };
 }
 
 // nucleo-encuestas:inicio (copiado de src/lib/encuestaNucleo.js, no editar aquí)

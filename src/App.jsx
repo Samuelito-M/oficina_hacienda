@@ -9,6 +9,7 @@ import Ninos from './tabs/Ninos.jsx';
 import Horario from './tabs/Horario.jsx';
 import Control from './tabs/Control.jsx';
 import Inicio from './tabs/Inicio.jsx';
+import ReportesOficina from './tabs/ReportesOficina.jsx';
 import Asistente from './components/Asistente.jsx';
 import { leerItemsPdf, analizarHorario, HorarioError } from './lib/horario.js';
 import { leerGrillaExcel, analizarHorarioExcel } from './lib/horarioExcel.js';
@@ -23,10 +24,11 @@ import { aAnalisis, normalizarConfig, normalizarHorario, partesMes } from './lib
 import { leerConexion, llamar } from './lib/ninos.js';
 import { hayPendiente, marcarPendiente, mezclarPersonal, mismaLista, paraGuardar, leerQuitadas, anotarQuitadas, limpiarQuitadas, anotarAreas, leerAreasCambiadas, limpiarAreasCambiadas } from './lib/personalNube.js';
 import { quitadas } from './lib/ausencias.js';
+import { recordarModo } from './lib/reportes.js';
 
-const TABS = ['inicio', 'acuerdos', 'casas', 'menu', 'ninos', 'horario', 'control'];
+const TABS = ['inicio', 'acuerdos', 'casas', 'menu', 'ninos', 'reportes', 'horario', 'control'];
 const DIC_KEY = 'oficina-hacienda.diccionario.v1';
-const VERSION = '1.37';
+const VERSION = '1.38';
 
 function leerTab() {
   const h = (location.hash || '').replace('#', '');
@@ -101,6 +103,9 @@ export default function App() {
       });
     });
 
+  useEffect(() => {
+    if (leerConexion().token) recordarModo('');
+  }, []);
   useEffect(() => {
     const f = () => setTab(leerTab());
     window.addEventListener('hashchange', f);
@@ -413,6 +418,7 @@ export default function App() {
               ['casas', 'Cambio de casa'],
               ['menu', 'Menú'],
               ['ninos', 'Niños'],
+              ['reportes', 'Reportes'],
               ['horario', 'Horario'],
               ['control', 'Control de personal']
             ].map(([k, l]) => (
@@ -457,6 +463,7 @@ export default function App() {
         {tab === 'casas' && <Casas horario={horario} analisis={analisis} errorAnalisis={errorAnalisis} personal={personal} marcas={marcas} setMarcas={setMarcas} onHorario={onHorario} onHorarioApp={onHorarioApp} onPdf={onPdf} generando={generando === 'pdf'} />}
         {tab === 'inicio' && <Inicio personal={personal} onHorarioApp={onHorarioApp} irAHorario={irAHorario} />}
         {tab === 'ninos' && <Ninos />}
+        {tab === 'reportes' && <ReportesOficina avisar={setToast} />}
         {tab === 'control' && <Control personal={personal} setPersonal={setPersonal} nube={nube} avisar={setToast} vivo={vivoRef} />}
         {horarioMontado && (
           <div hidden={tab !== 'horario'}>
@@ -470,7 +477,7 @@ export default function App() {
               <rect x="5" y="11" width="14" height="9" rx="2" />
               <path d="M8 11V8a4 4 0 0 1 8 0v3" />
             </svg>
-            {tab === 'inicio' ? 'Lo de esta semana sale de la hoja de Google de Hacienda y necesita internet y clave.' : tab === 'control' ? 'El control de personal se guarda en la hoja de Google de Hacienda y necesita internet y clave.' : tab === 'horario' ? 'El horario se guarda en la hoja de Google de Hacienda y necesita internet y clave.' : tab === 'ninos' ? 'La lista de niños se guarda en la hoja de Google de Hacienda y necesita internet y clave.' : 'Los archivos se leen en este navegador y no se suben a ningún servidor. Funciona sin internet.'} <span className="ver">Versión {VERSION}</span>
+            {tab === 'inicio' ? 'Lo de esta semana sale de la hoja de Google de Hacienda y necesita internet y clave.' : tab === 'control' ? 'El control de personal se guarda en la hoja de Google de Hacienda y necesita internet y clave.' : tab === 'horario' ? 'El horario se guarda en la hoja de Google de Hacienda y necesita internet y clave.' : tab === 'ninos' ? 'La lista de niños se guarda en la hoja de Google de Hacienda y necesita internet y clave.' : tab === 'reportes' ? 'Los reportes se guardan en la hoja de Google de Hacienda, en la pestaña Reportes diarios, y necesitan internet y clave.' : 'Los archivos se leen en este navegador y no se suben a ningún servidor. Funciona sin internet.'} <span className="ver">Versión {VERSION}</span>
           </p>
         </div>
       </main>

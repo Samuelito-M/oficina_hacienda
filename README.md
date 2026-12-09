@@ -8,6 +8,8 @@ App para la oficina de Hacienda of Hope. Hace cuatro cosas:
 4. **Niños**: lista de los niños con foto, cumpleaños, edad y tallas. Tiene clave y los datos viven en una hoja de Google de Hacienda. Desde ahí salen el resumen de tallas, las hojas de regalos, el directorio, los cumpleaños del mes y la lista en PDF o Excel. Con **Equipos** se separan los niños por niñas/niños, edad o casa, o se arman equipos parejos (mezclando niños y niñas, edades parecidas y hermanos separados), y se descargan en PDF o se copian para WhatsApp.
 5. **Horario**: arma el horario del mes de las casas siguiendo las reglas (padres de casa un fin de semana sí y uno no, auxiliares con su día de descanso y 3 fines de semana, casas permitidas y preferidas por persona, on call: Viviana del viernes que trabaja al jueves siguiente, y si no, Jauna por defecto; lo que se pone a mano se respeta). Se cambia tocando cada casilla, avisa si falta gente o si se rompe una regla, y se descarga en PDF o Excel. Las reglas y el personal se editan en **Personal y reglas**. Se guarda en la hoja de Google (misma clave de Niños) y Acuerdos y Cambio de casa lo pueden usar sin subir archivo.
 
+6. **Reportes de los niños** (desde la versión 13 del código de Google): cada día los padres de casa y auxiliares llenan el reporte de cada niño desde el celular (puntos de 0 a 10, el color sale solo, por qué perdió puntos, lo positivo, lo negativo, observaciones y el tipo de ficha de la escuela). Se puede llenar hasta las 9:00 del día siguiente. La jefa y los psicólogos ven Hoy, Por niño, Por casa, Avisos e informes semanales o mensuales en PDF o Excel.
+
 Acuerdos, Cambio de casa y Menú pasan en el navegador: los archivos no se suben a ningún servidor y funcionan sin internet. Niños necesita internet y la clave.
 
 ## Usarla
@@ -90,6 +92,11 @@ Si un niño cambia de casa o de nombre en la app, su carpeta se mueve y se renom
 **Ayuda (chat)**: el botón 💬 Ayuda, abajo a la derecha, está en todas las pestañas. No usa inteligencia artificial ni servicios de afuera: entiende las preguntas con reglas propias (`src/lib/asistente/`). Responde cómo hacer cada cosa (los pasos están en `src/lib/asistente/guia.js`; para agregar un tema nuevo copia uno y cambia título, palabras clave y pasos) y datos de la hoja: quién trabaja, on call, días de una persona, quién descansa, cambio de casa, cumpleaños, edades, tallas, niños por casa y si el horario del mes ya está hecho. Para los datos pide la clave. Funciona en español y en inglés: detecta el idioma de cada pregunta y responde en ese idioma (botón ES/EN arriba del chat). Las palabras en inglés se traducen a las del motor en `texto.js` (FRASES_EN y PALABRAS_EN) y los pasos en inglés están en `guia.js` (EN).
 
 Para cambiar la clave, edita la propiedad `CLAVE` (paso 5). No hay que volver a implementar. Todos los dispositivos tendrán que escribir la clave nueva.
+
+**Reportes de los niños: links y claves.** En la pestaña **Reportes → Links y claves** se ponen dos claves más, que se guardan en las propiedades `CLAVE_CASAS` y `CLAVE_REPORTES` del Apps Script:
+- **Link de las casas** (`#reporte-casa`): solo abre el formulario del reporte diario. Con su clave solo se pueden guardar reportes de hoy (y de ayer hasta las 9:00); no se pueden ver reportes viejos ni nada más de la app.
+- **Link de reportes** (`#reportes-ninos`): para la jefa y los psicólogos. Con su clave solo se pueden leer los reportes; no ven horario, personal, encuestas ni lo demás.
+Google revisa qué puede hacer cada clave, no solo la pantalla. Al cambiar una de estas claves, se cierran las sesiones de esa clave y la clave de la oficina no se toca. Los reportes quedan en la pestaña **Reportes diarios** de la hoja, una fila por niño y día.
 
 La dirección `/exec` sola no muestra nada: sin la clave correcta no devuelve datos, y después de varios intentos fallidos se bloquea 15 minutos. Comparte la hoja de Google solo con quien la necesite, porque quien tenga acceso a la hoja ve los datos directamente.
 

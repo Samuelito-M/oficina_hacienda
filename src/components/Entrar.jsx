@@ -15,7 +15,7 @@ const TXT = {
   en: { url: 'The address must be the Google deployment one and end in /exec.', falta: 'Type the password.', no: "Couldn't sign in.", titulo: 'This needs the password', dir: 'Google Sheet address', conectado: 'Connected to the Hacienda sheet.', cambiar: 'Change address', clave: 'Password', entrar: 'Enter' }
 };
 
-export default function Entrar({ url, onEntrar, mensaje, texto, idioma = 'es' }) {
+export default function Entrar({ url, onEntrar, mensaje, texto, idioma = 'es', para = '', titulo = '', onGuardar = null }) {
   const L = TXT[idioma] || TXT.es;
   const [u, setU] = useState(url);
   const [clave, setClave] = useState('');
@@ -29,11 +29,14 @@ export default function Entrar({ url, onEntrar, mensaje, texto, idioma = 'es' })
     if (!clave) return setError(L.falta);
     setCargando(true);
     try {
-      const r = await llamar(u, { accion: 'entrar', clave });
-      guardarUrl(u);
-      guardarSesion(r.token, r.expira);
+      const r = await llamar(u, para ? { accion: 'entrar', clave, para } : { accion: 'entrar', clave });
+      if (onGuardar) onGuardar({ url: u.trim(), token: r.token, expira: r.expira, rol: r.rol || '' });
+      else {
+        guardarUrl(u);
+        guardarSesion(r.token, r.expira);
+      }
       setClave('');
-      onEntrar({ url: u.trim(), token: r.token, expira: r.expira });
+      onEntrar({ url: u.trim(), token: r.token, expira: r.expira, rol: r.rol || '' });
     } catch (err) {
       setError(err instanceof NinosError ? err.message : L.no);
     } finally {
@@ -45,7 +48,7 @@ export default function Entrar({ url, onEntrar, mensaje, texto, idioma = 'es' })
       <div className="lock-ic">
         <Candado />
       </div>
-      <h3>{L.titulo}</h3>
+      <h3>{titulo || L.titulo}</h3>
       <p className="hint">{texto || 'La información de los niños solo la ven las personas que tienen la clave. Este dispositivo la va a recordar 30 días.'}</p>
       {mensaje && <div className="alert warn">{mensaje}</div>}
       {cambiarUrl ? (

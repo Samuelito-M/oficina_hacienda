@@ -2,6 +2,10 @@ import { Component, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import EncuestaPublica from './components/EncuestaPublica.jsx';
+import ReporteCasa from './components/ReporteCasa.jsx';
+import ReportesSolo from './components/ReportesSolo.jsx';
+import { leerConexion } from './lib/ninos.js';
+import { leerLinkReporte, modoGuardado } from './lib/reportes.js';
 import './styles.css';
 
 class Protector extends Component {
@@ -32,9 +36,18 @@ class Protector extends Component {
   }
 }
 
+function pantalla() {
+  if (/^#encuesta=/.test(location.hash)) return <EncuestaPublica />;
+  const link = leerLinkReporte(location.hash);
+  if (link) return link.rol === 'casas' ? <ReporteCasa urlLink={link.url} /> : <ReportesSolo urlLink={link.url} />;
+  const modo = modoGuardado();
+  if (modo && !location.hash.replace('#', '') && !leerConexion().token) return modo === 'casas' ? <ReporteCasa /> : <ReportesSolo />;
+  return <App />;
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <Protector>{/^#encuesta=/.test(location.hash) ? <EncuestaPublica /> : <App />}</Protector>
+    <Protector>{pantalla()}</Protector>
   </StrictMode>
 );
 

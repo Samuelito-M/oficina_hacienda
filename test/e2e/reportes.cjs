@@ -1,0 +1,219 @@
+const path = require('path');
+const fs = require('fs');
+const { iniciar, RAIZ } = require('./arnes.cjs');
+
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+
+(async () => {
+  const { b, p, S, ok, entrar, cerrar, SALIDA } = await iniciar({ hash: '#reportes' });
+  const real = new Date();
+  const ahora = Date.UTC(real.getUTCFullYear(), real.getUTCMonth(), real.getUTCDate(), 13, 0);
+  S.setNow(ahora);
+  const hoy = ymd(new Date(ahora - 5 * 3600000));
+  const dia = (n) => ymd(new Date(ahora - 5 * 3600000 + n * 86400000));
+  const T = S.call({ accion: 'entrar', clave: 'K' }).token;
+  const kids = {};
+  for (const [n, c] of [
+    ['Mateo R.', 'Casa 1'],
+    ['Valentina C.', 'Casa 1'],
+    ['Joel P.', 'Casa 1'],
+    ['Daniela V.', 'Casa 2'],
+    ['Kevin A.', 'Casa 2']
+  ])
+    kids[n] = S.call({ accion: 'guardar', token: T, nino: { nombre: n, casa: c } }).nino.id;
+  S.call({
+    accion: 'guardarConfig',
+    token: T,
+    config: {
+      v: 3,
+      personal: [
+        { id: 'rosa', n: 'Rosa', rol: 'padre', casas: ['Casa 1'] },
+        { id: 'carla', n: 'Carla', rol: 'aux', casas: ['Casa 1'] }
+      ]
+    }
+  });
+  const mes = hoy.slice(0, 7);
+  S.call({ accion: 'guardarHorario', token: T, mes, horario: { dias: { [+hoy.slice(8)]: { 'Casa 1': ['rosa', 'carla'] } } } });
+  for (let i = 30; i >= 1; i--) {
+    const d = dia(-i);
+    const g = (id, pts, extra = {}) =>
+      S.call({ accion: 'reporteGuardar', token: T, fecha: d, nino: id, quien: 'Rosa', reporte: Object.assign({ puntos: pts, positivo: `Bien el ${d}`, negativo: pts < 10 ? `Mal el ${d}` : '', porque: pts < 10 ? 'No obedeció' : '' }, extra) });
+    g(kids['Mateo R.'], i <= 4 ? 2 : 8, i === 2 ? { ficha: 'Grave', observacion: 'Cita médica' } : {});
+    g(kids['Valentina C.'], 9);
+    if (i !== 1) g(kids['Daniela V.'], 6);
+    if (i === 3) S.call({ accion: 'reporteGuardar', token: T, fecha: d, nino: kids['Kevin A.'], quien: 'Rosa', reporte: { ausente: true, motivo: 'Visita familiar' } });
+  }
+
+  await entrar();
+  await p.waitForSelector('#rp-guardar-casas', { timeout: 20000 });
+  ok(await p.$eval('.rp-claves', (e) => e.open), 'Links y claves abierto porque faltan las claves');
+  ok((await p.$$eval('.rp-estado.falta', (l) => l.length)) === 2, 'avisa que faltan las dos claves');
+  await p.fill('#rp-clave-reportes', 'PSI1');
+  await p.click('#rp-guardar-reportes');
+  await p.waitForSelector('.rp-llave[data-rol="reportes"] .rp-estado.ok');
+  await p.fill('#rp-clave-casas', 'PSI1');
+  await p.click('#rp-guardar-casas');
+  await p.waitForSelector('.rp-llave[data-rol="casas"] .err-txt');
+  const txtErr = await p.textContent('.rp-llave[data-rol="casas"] .err-txt');
+  ok(/otra cosa/.test(txtErr), 'no deja repetir una clave: ' + txtErr);
+  await p.fill('#rp-clave-casas', 'CASA1');
+  await p.click('#rp-guardar-casas');
+  await p.waitForSelector('.rp-llave[data-rol="casas"] .rp-estado.ok');
+  ok(S.props.CLAVE_CASAS === 'CASA1' && S.props.CLAVE_REPORTES === 'PSI1', 'claves guardadas en Google');
+  const linkCasas = await p.$eval('.rp-llave[data-rol="casas"] .rp-link', (e) => e.value);
+  const linkRep = await p.$eval('.rp-llave[data-rol="reportes"] .rp-link', (e) => e.value);
+  ok(/#reporte-casa&s=PRUEBA$/.test(linkCasas) && /#reportes-ninos&s=PRUEBA$/.test(linkRep), 'links con la dirección de Google');
+
+  await p.waitForSelector('.rp-card[data-casa="Casa 1"]');
+  ok((await p.textContent('.rp-card[data-casa="Casa 1"] .rp-card-cab b')).trim() === '0 de 3', 'hoy nadie ha llenado Casa 1');
+  await p.click('#rp-hoy-ayer');
+  ok((await p.textContent('.rp-card[data-casa="Casa 1"] .rp-card-cab b')).trim() === '2 de 3', 'ayer Casa 1: 2 de 3');
+  await p.click('.rp-card[data-casa="Casa 1"] .rp-chip >> nth=0');
+  await p.waitForSelector('.rp-modal');
+  ok(/Perdió puntos/.test(await p.textContent('.rp-modal')), 'la ventana muestra el reporte del día');
+  await p.screenshot({ path: path.join(SALIDA, 'rp-modal.png') });
+  await p.keyboard.press('Escape');
+  ok(!(await p.$('.rp-modal')), 'Esc cierra la ventana');
+
+  await p.click('#rp-tab-nino');
+  await p.selectOption('#rp-nino', kids['Mateo R.']);
+  await p.waitForSelector('#rp-sems');
+  ok((await p.$$eval('#rp-sems .rp-semrow', (l) => l.length)) === 8, '8 semanas');
+  await p.click('#rp-p-mes');
+  await p.click('[data-filtro="negativo"]');
+  const negs = await p.$$eval('#rp-lista .rp-lt li', (l) => l.length);
+  ok(negs > 0, `filtro de negativos: ${negs}`);
+  await p.click('[data-filtro="ficha"]');
+  ok(/Ficha grave/.test(await p.textContent('#rp-lista')), 'filtro de fichas');
+  await p.click('[data-filtro="observacion"]');
+  ok(/Cita médica/.test(await p.textContent('#rp-lista')) && !/Ficha/.test(await p.textContent('#rp-lista')), 'observaciones separadas de fichas');
+  await p.click('#rp-p-rango');
+  await p.fill('#rp-desde', dia(-60));
+  await p.waitForTimeout(600);
+  ok(/Del /.test(await p.textContent('.rp-textos h3')), 'por fechas');
+  await p.click('#rp-p-semana');
+  await p.click('#rp-sem-ant');
+  await p.screenshot({ path: path.join(SALIDA, 'rp-nino.png'), fullPage: true });
+  await p.click('#rp-informe');
+  await p.waitForSelector('#rp-informe-hoja');
+  ok(/Informe semanal de Mateo/.test(await p.textContent('#rp-informe-hoja h2')), 'informe semanal');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#rp-inf-excel')]);
+  const archivo = path.join(SALIDA, dl.suggestedFilename());
+  await dl.saveAs(archivo);
+  ok(/Informe semanal de Mateo.*\.xlsx$/.test(dl.suggestedFilename()) && fs.statSync(archivo).size > 2000, 'Excel del informe: ' + dl.suggestedFilename());
+  await p.click('#rp-inf-volver');
+
+  await p.click('#rp-tab-casa');
+  await p.click('#rp-c-ant');
+  await p.waitForSelector('.rp-wk');
+  await p.click('.rp-wk tbody tr:first-child td:nth-child(2) button');
+  await p.waitForSelector('.rp-modal');
+  await p.click('#rp-modal-historia');
+  ok((await p.$eval('#rp-tab-nino', (e) => e.getAttribute('aria-pressed'))) === 'true', '"Ver toda la historia" abre Por niño');
+  await p.click('#rp-tab-casa');
+  await p.click('#rp-c-mes');
+  await p.waitForSelector('.rp-res');
+  ok((await p.$$eval('.rp-res tbody tr', (l) => l.length)) === 3, 'resumen del mes de la casa');
+
+  await p.click('#rp-tab-avisos');
+  const av = await p.textContent('#rp-avisos');
+  ok(/días seguidos/.test(av) && /Ficha grave/.test(av), 'avisos de racha y ficha');
+  await p.screenshot({ path: path.join(SALIDA, 'rp-avisos.png'), fullPage: true });
+
+  const cx2 = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-EC', timezoneId: 'America/Guayaquil' });
+  await cx2.route('https://script.google.com/**', async (route) => {
+    let r;
+    try {
+      r = S.call(JSON.parse(route.request().postData() || '{}'));
+    } catch (e) {
+      r = { ok: false, error: String(e.message || e) };
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
+  });
+  const c = await cx2.newPage();
+  const errs2 = [];
+  c.on('pageerror', (e) => errs2.push(e.message));
+  const archivoApp = 'file://' + path.join(RAIZ, 'dist', 'index.html');
+  await c.goto(archivoApp + '#reporte-casa&s=PRUEBA');
+  await c.waitForSelector('#ninos-clave');
+  ok(!(await c.$('#ninos-url')) && !(await c.$('#tab-inicio')), 'formulario de casas sin menú y ya con la dirección');
+  await c.fill('#ninos-clave', 'PSI1');
+  await c.click('form.lock button.dl');
+  await c.waitForSelector('form.lock .err-txt');
+  ok(/solo para ver los reportes/.test(await c.textContent('form.lock .err-txt')), 'la clave de psicólogos no abre el formulario');
+  await c.fill('#ninos-clave', 'CASA1');
+  await c.click('form.lock button.dl');
+  await c.waitForSelector('#rc-casas');
+  ok((await c.$$eval('#rc-casas .enc-op', (l) => l.map((x) => x.textContent))).join() === 'Casa 1,Casa 2', 'casas con niños');
+  ok(!!(await c.$('#rc-dia-1')), 'antes de las 9 se puede escoger ayer');
+  await c.click('#rc-ver');
+  ok(/Escoge tu casa/.test(await c.textContent('.enc-falta')), 'pide la casa');
+  await c.click('#rc-casas .enc-op >> text=Casa 1');
+  const opciones = await c.$$eval('#rc-quien option', (l) => l.map((x) => x.textContent));
+  ok(opciones.includes('Rosa') && opciones.includes('Carla'), 'cuidadores del horario: ' + opciones.join(', '));
+  await c.selectOption('#rc-quien', 'Carla');
+  await c.click('#rc-ver');
+  await c.waitForSelector('#rc-hechos');
+  ok(/0 de 3/.test(await c.textContent('#rc-hechos')), '0 de 3 con reporte');
+  await c.click(`.rc-kid[data-id="${kids['Joel P.']}"]`);
+  await c.waitForSelector('#rc-puntos');
+  await c.click('#rc-puntos .rc-num >> text=7');
+  ok(/Verde/.test(await c.textContent('#rc-color')), '7 puntos es verde');
+  await c.click('#rc-guardar');
+  ok(/por qué perdió/.test(await c.textContent('#rc-error')), 'pide por qué perdió puntos');
+  await c.fill('#rc-porque', 'Contestó mal');
+  await c.fill('#rc-positivo', 'Ayudó en la cocina');
+  await c.fill('#rc-negativo', 'Peleó con su hermano');
+  await c.click('#rc-ficha-si');
+  await c.click('#rc-guardar');
+  ok(/tipo de ficha/.test(await c.textContent('#rc-error')), 'pide tipo de ficha');
+  await c.click('#rc-fichas .enc-op:has-text("Leve"):not(:has-text("Muy"))');
+  await c.screenshot({ path: path.join(SALIDA, 'rc-form.png'), fullPage: true });
+  await c.click('#rc-guardar');
+  await c.waitForSelector('#rc-hechos');
+  ok(/1 de 3/.test(await c.textContent('#rc-hechos')), 'guardado: 1 de 3');
+  const filaS = S.sheets['Reportes diarios'].rows.find((x) => x[0] === hoy && x[1] === kids['Joel P.']);
+  ok(filaS && filaS[4] === '7' && filaS[5] === 'Verde' && filaS[10] === 'Leve' && filaS[13] === 'Carla', 'quedó en la hoja de Google');
+  await c.click(`.rc-kid[data-id="${kids['Mateo R.']}"]`);
+  await c.click('#rc-aus');
+  await c.click('#rc-guardar');
+  await c.waitForSelector('#rc-hechos');
+  ok(/2 de 3/.test(await c.textContent('#rc-hechos')), 'no estuvo cuenta como hecho');
+  await c.click(`.rc-kid[data-id="${kids['Joel P.']}"]`);
+  ok((await c.inputValue('#rc-positivo')) === 'Ayudó en la cocina', 'se puede corregir y trae lo guardado');
+  await c.click('#rc-volver');
+  await c.screenshot({ path: path.join(SALIDA, 'rc-lista.png'), fullPage: true });
+  await c.goto(archivoApp);
+  await c.waitForSelector('#rc-casas, #rc-ninos', { timeout: 10000 });
+  ok(!(await c.$('#tab-inicio')), 'desde la pantalla de inicio del celular abre el formulario, no la app');
+  ok((await c.evaluate(() => localStorage.getItem('oficina-hacienda.ninos.sesion'))) === null, 'no guarda sesión de oficina en el celular de la casa');
+  ok(!errs2.length, 'sin errores en el celular: ' + errs2.join(' | '));
+  await cx2.close();
+
+  const cx3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'es-EC', timezoneId: 'America/Guayaquil' });
+  await cx3.route('https://script.google.com/**', async (route) => {
+    const r = S.call(JSON.parse(route.request().postData() || '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
+  });
+  const q = await cx3.newPage();
+  await q.goto(archivoApp + '#reportes-ninos&s=PRUEBA');
+  await q.waitForSelector('#ninos-clave');
+  await q.fill('#ninos-clave', 'CASA1');
+  await q.click('form.lock button.dl');
+  await q.waitForSelector('form.lock .err-txt');
+  ok(/solo para el reporte diario/.test(await q.textContent('form.lock .err-txt')), 'la clave de casas no abre los reportes');
+  await q.fill('#ninos-clave', 'PSI1');
+  await q.click('form.lock button.dl');
+  await q.waitForSelector('.rp-card[data-casa="Casa 1"]');
+  ok(!(await q.$('#tab-inicio')) && !(await q.$('.rp-claves')), 'psicólogos: sin menú y sin links ni claves');
+  ok(/2 de 3/.test(await q.textContent('.rp-card[data-casa="Casa 1"] .rp-card-cab b')), 'ven lo que acaba de llenar la casa');
+  await q.screenshot({ path: path.join(SALIDA, 'rp-psico.png'), fullPage: true });
+  S.call({ accion: 'guardarClaveReporte', token: T, rol: 'reportes', clave: 'PSI2' });
+  await q.click('#rp-actualizar');
+  await q.waitForSelector('#ninos-clave');
+  ok(/vuelve a escribir/i.test(await q.textContent('form.lock')), 'al cambiar la clave les vuelve a pedir');
+  await cx3.close();
+
+  await cerrar();
+})();
