@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { llamar, leerConexion } from '../lib/ninos.js';
-import { leerLinkEncuesta, CARITAS, fechaBonita, mezclar, encNormalizar, encEsPregunta, ENC_MAX_CORTA, ENC_MAX_PARRAFO } from '../lib/encuestas.js';
+import { leerLinkEncuesta, valorTexto, CARITAS, fechaBonita, mezclar, encNormalizar, encEsPregunta, ENC_MAX_CORTA, ENC_MAX_PARRAFO } from '../lib/encuestas.js';
 import { encPaginas, encSiguiente, encValor, encIncompleta, encPuntaje } from '../lib/encuestaNucleo.js';
 
 const K_MIAS = 'oficina-hacienda.encuestas.mias';
@@ -241,6 +241,7 @@ export function Formulario({ encuesta, previa = false, onEnviar, mia, onCerrar }
   const [mensaje, setMensaje] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(null);
+  const [enviadas, setEnviadas] = useState(null);
   const quiz = e.ajustes.cuestionario;
 
   const actual = pags[pag] || pags[0];
@@ -304,6 +305,7 @@ export function Formulario({ encuesta, previa = false, onEnviar, mia, onCerrar }
         if (val !== undefined && val !== null) limpio[p.id] = val;
       }
     if (previa) {
+      setEnviadas(limpio);
       const pts = quiz && e.ajustes.verPuntaje ? encPuntaje(e, limpio) : null;
       setResultado(pts);
       setEstado('gracias');
@@ -314,6 +316,7 @@ export function Formulario({ encuesta, previa = false, onEnviar, mia, onCerrar }
     try {
       const res = await onEnviar({ persona: e.anonima ? '' : persona, respuestas: limpio });
       setResultado(res && res.total ? { puntos: res.puntos, total: res.total } : null);
+      setEnviadas(limpio);
       setEstado('gracias');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -370,6 +373,21 @@ export function Formulario({ encuesta, previa = false, onEnviar, mia, onCerrar }
             <p className="enc-gran">✅</p>
             <h1>¡Gracias{nombre ? `, ${nombre}` : ''}!</h1>
             <p className="enc-conf">{e.ajustes.confirmacion || 'Tu respuesta quedó guardada.'}</p>
+            {e.ajustes.verRespuestas && enviadas && (
+              <div className="enc-mias" id="enc-mias">
+                <h2>{e.ajustes.tituloRespuestas || 'Tus respuestas'}</h2>
+                <dl>
+                  {e.preguntas
+                    .filter((p) => encEsPregunta(p) && enviadas[p.id] !== undefined && valorTexto(p, enviadas[p.id]))
+                    .map((p) => (
+                      <div key={p.id}>
+                        <dt>{p.texto}</dt>
+                        <dd>{valorTexto(p, enviadas[p.id])}</dd>
+                      </div>
+                    ))}
+                </dl>
+              </div>
+            )}
             {resultado && resultado.total ? (
               <p className="enc-puntaje" id="enc-puntaje">
                 Tu puntaje: <b>{resultado.puntos}</b> de {resultado.total}

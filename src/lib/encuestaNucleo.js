@@ -64,6 +64,8 @@ export function encLimpiarEncuesta(e, maxPersonas) {
     color: /^#[0-9a-f]{6}$/i.test(String(a.color || '')) ? String(a.color) : '',
     cuestionario: a.cuestionario === true,
     verPuntaje: a.verPuntaje !== false,
+    verRespuestas: a.verRespuestas === true,
+    tituloRespuestas: encTexto(a.tituloRespuestas, 60),
     irPrimera: encTexto(a.irPrimera, 20)
   };
   const usados = {};
@@ -205,7 +207,7 @@ export function encNormalizar(e) {
     if (encEsPregunta(q) && q.obligatoria === undefined) q.obligatoria = true;
     return q;
   });
-  return Object.assign({}, e, { ajustes: Object.assign({ editar: true, progreso: false, mezclar: false, confirmacion: '', color: '', cuestionario: false, verPuntaje: true, irPrimera: '' }, e.ajustes || {}), preguntas: items });
+  return Object.assign({}, e, { ajustes: Object.assign({ editar: true, progreso: false, mezclar: false, confirmacion: '', color: '', cuestionario: false, verPuntaje: true, verRespuestas: false, tituloRespuestas: '', irPrimera: '' }, e.ajustes || {}), preguntas: items });
 }
 
 export function encPaginas(e) {

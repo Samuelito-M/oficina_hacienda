@@ -138,6 +138,7 @@ export default function Encuestas({ con, personal, nube, avisar }) {
       <Editor
         inicial={editando}
         personal={personal}
+        version={nube && nube.estado === 'ok' ? nube.version : 0}
         onCancelar={() => setVista(abierta && editando.id ? 'ver' : 'lista')}
         onGuardar={async (e, estado) => {
           try {
@@ -553,8 +554,8 @@ function EditorPregunta({ p, n, total, cambiar, quiz, destinos, onDuplicar, onQu
   );
 }
 
-function Editor({ inicial, personal, onCancelar, onGuardar }) {
-  const [e, setE] = useState(() => ({ ...inicial, ajustes: { editar: true, progreso: false, mezclar: false, confirmacion: '', color: '', cuestionario: false, verPuntaje: true, irPrimera: '', ...(inicial.ajustes || {}) } }));
+function Editor({ inicial, personal, version = 0, onCancelar, onGuardar }) {
+  const [e, setE] = useState(() => ({ ...inicial, ajustes: { editar: true, progreso: false, mezclar: false, confirmacion: '', color: '', cuestionario: false, verPuntaje: true, verRespuestas: false, tituloRespuestas: '', irPrimera: '', ...(inicial.ajustes || {}) } }));
   const [errores, setErrores] = useState([]);
   const [guardando, setGuardando] = useState(false);
   const [tab, setTab] = useState('preguntas');
@@ -757,6 +758,19 @@ function Editor({ inicial, personal, onCancelar, onGuardar }) {
               <span>Mensaje al terminar</span>
               <textarea id="enc-e-confirmacion" rows={2} maxLength={500} value={e.ajustes.confirmacion} onChange={(ev) => ajuste('confirmacion', ev.target.value)} placeholder="Tu respuesta quedó guardada." />
             </label>
+            <label className="enc-chk">
+              <input type="checkbox" id="enc-e-verresp" checked={e.ajustes.verRespuestas} onChange={(ev) => ajuste('verRespuestas', ev.target.checked)} /> Al terminar, mostrarle lo que escogió
+            </label>
+            {e.ajustes.verRespuestas && (
+              <>
+                <label className="enc-campo">
+                  <span>Título de lo que escogió</span>
+                  <input type="text" id="enc-e-tituloresp" maxLength={60} value={e.ajustes.tituloRespuestas} onChange={(ev) => ajuste('tituloRespuestas', ev.target.value)} placeholder="Tus respuestas" />
+                </label>
+                <p className="hint">Por ejemplo “Tu plato”. Al enviar, cada persona ve sus respuestas debajo de este título.</p>
+                {version > 0 && version < 12 && <div className="alert warn">Falta actualizar el código de Google a la versión 12 para que esta opción se guarde. Los pasos están en el README.</div>}
+              </>
+            )}
             <div className="enc-campo">
               <span>Color</span>
               <div className="enc-colores">
@@ -1215,6 +1229,34 @@ function Resultados({ con, inicial, avisar, falla, onVolver, onEditar, onEstado,
           <button type="button" role="tab" id="enc-tab-individual" aria-selected={tab === 'individual'} aria-pressed={tab === 'individual'} onClick={() => setTab('individual')}>
             Una por una
           </button>
+          <button type="button" role="tab" id="enc-tab-todas" aria-selected={tab === 'todas'} aria-pressed={tab === 'todas'} onClick={() => setTab('todas')}>
+            Todas juntas
+          </button>
+        </div>
+      )}
+
+      {resp && tab === 'todas' && r.length > 0 && (
+        <div className="ct-tabla enc-todas" id="enc-todas">
+          <table>
+            <thead>
+              <tr>
+                {!e.anonima && <th>Persona</th>}
+                {e.preguntas.filter(encEsPregunta).map((p) => (
+                  <th key={p.id}>{p.texto}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(e.anonima ? r : [...r].sort((a, b) => nombreDe(e, a.persona).localeCompare(nombreDe(e, b.persona), 'es'))).map((x, j) => (
+                <tr key={j}>
+                  {!e.anonima && <th scope="row">{nombreDe(e, x.persona)}</th>}
+                  {e.preguntas.filter(encEsPregunta).map((p) => (
+                    <td key={p.id}>{valorTexto(p, x.respuestas[p.id]) || '–'}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
