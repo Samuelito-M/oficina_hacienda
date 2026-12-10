@@ -10,6 +10,7 @@ import Horario from './tabs/Horario.jsx';
 import Control from './tabs/Control.jsx';
 import Inicio from './tabs/Inicio.jsx';
 import ReportesOficina from './tabs/ReportesOficina.jsx';
+import Seccion from './components/Seccion.jsx';
 import Asistente from './components/Asistente.jsx';
 import { leerItemsPdf, analizarHorario, HorarioError } from './lib/horario.js';
 import { leerGrillaExcel, analizarHorarioExcel } from './lib/horarioExcel.js';
@@ -28,7 +29,7 @@ import { recordarModo } from './lib/reportes.js';
 
 const TABS = ['inicio', 'acuerdos', 'casas', 'menu', 'ninos', 'reportes', 'horario', 'control'];
 const DIC_KEY = 'oficina-hacienda.diccionario.v1';
-const VERSION = '2.1';
+const VERSION = '2.2';
 
 function leerTab() {
   const h = (location.hash || '').replace('#', '');
@@ -435,6 +436,7 @@ export default function App() {
             <div className="alert warn">Este navegador no deja guardar datos (quizás es una ventana privada). La app funciona, pero el personal y las cédulas nuevas no se van a guardar para la próxima vez.</div>
           </div>
         )}
+        <Seccion key={tab === 'horario' ? 'vacio' : tab}>
         {tab === 'acuerdos' && (
           <Acuerdos
             horario={horario}
@@ -465,12 +467,15 @@ export default function App() {
         {tab === 'ninos' && <Ninos />}
         {tab === 'reportes' && <ReportesOficina avisar={setToast} />}
         {tab === 'control' && <Control personal={personal} setPersonal={setPersonal} nube={nube} avisar={setToast} vivo={vivoRef} />}
+        {tab === 'menu' && <Menu menu={menu} resultado={resultadoMenu} dicExtra={dicExtra} setDicExtra={setDicExtra} onMenu={onMenu} onDescargar={onDescargarMenu} generando={generando === 'menu'} />}
+        </Seccion>
         {horarioMontado && (
           <div hidden={tab !== 'horario'}>
+            <Seccion>
             <Horario personal={personal} setPersonal={setPersonal} avisar={setToast} onConfig={setHorConfig} mesInicial={mesHorario} activo={tab === 'horario'} onVivo={(v) => (vivoRef.current = v)} accion={accionH} onAccionHecha={() => setAccionH(null)} />
+            </Seccion>
           </div>
         )}
-        {tab === 'menu' && <Menu menu={menu} resultado={resultadoMenu} dicExtra={dicExtra} setDicExtra={setDicExtra} onMenu={onMenu} onDescargar={onDescargarMenu} generando={generando === 'menu'} />}
         <div className="wrap" style={{ paddingBlock: '0 32px' }}>
           <p className="foot">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -481,7 +486,9 @@ export default function App() {
           </p>
         </div>
       </main>
-      <Asistente personal={personal} onHorarioApp={onHorarioApp} irAHorario={irAHorario} onAccion={onAccion} vivo={vivoRef} tab={tab} oficina={oficinaRef} onWordArchivo={onWord} onMenuArchivo={onMenu} />
+      <Seccion chico>
+        <Asistente personal={personal} onHorarioApp={onHorarioApp} irAHorario={irAHorario} onAccion={onAccion} vivo={vivoRef} tab={tab} oficina={oficinaRef} onWordArchivo={onWord} onMenuArchivo={onMenu} />
+      </Seccion>
       {toast && (
         <div className="toast" role="status">
           {toast}

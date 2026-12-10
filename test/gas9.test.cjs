@@ -14,7 +14,7 @@ S.setNow(Date.UTC(2026, 11, 9, 13, 0));
 const of = S.call({ accion: 'entrar', clave: 'K' });
 ok(of.ok && of.token.split('.').length === 2 && of.rol === 'oficina', 'la clave de oficina sigue dando el mismo tipo de sesión');
 const T = of.token;
-ok(S.call({ accion: 'clavesReportes', token: T }).version === 14, 'versión 14');
+ok(S.call({ accion: 'clavesReportes', token: T }).version === 15, 'versión 15');
 
 let r = S.call({ accion: 'entrar', clave: 'CASA1', para: 'casas' });
 ok(!r.ok && r.error === 'sin-clave', 'sin clave de casas todavía');

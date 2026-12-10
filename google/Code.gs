@@ -1,4 +1,4 @@
-const VERSION = 14;
+const VERSION = 15;
 const HOJA = 'Ninos';
 const HOJA_FOTOS = 'Fotos';
 const HOJA_CASAS = 'Casas';
@@ -9,7 +9,8 @@ const MAX_FALLOS = 8;
 const MINUTOS_BLOQUEO = 15;
 const MAX_FOTO = 48000;
 const HOJA_HORARIOS = 'Horarios';
-const MAX_HORARIO = 45000;
+const PEDAZO = 45000;
+const MAX_DATO = 400000;
 const MAX_PERSONAL = 300;
 const CARPETA_COPIAS = 'Copias de Oficina Hacienda';
 const COPIAS_QUE_QUEDAN = 8;
@@ -416,8 +417,7 @@ function guardar(n) {
     tallasFecha: cambiaronTallas ? (tieneTallas(limpio) ? ahora : '') : previo.tallasFecha
   });
   const fila = aFila(o, m, COLUMNAS, m.__ancho);
-  if (i >= 0) h.getRange(i + 2, 1, 1, fila.length).setValues([fila]);
-  else h.appendRow(fila);
+  ponerFila(h, i >= 0 ? i + 2 : 0, fila);
   o.conFoto = !!idsConFoto()[o.id];
   if (previo && (previo.casa !== o.casa || previo.nombre !== o.nombre)) {
     try {
@@ -497,8 +497,7 @@ function guardarFoto(id, foto) {
   if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(foto) || foto.length > MAX_FOTO) throw new Error('foto');
   const h = hojaFotos();
   const i = filaFoto(h, id);
-  if (i >= 0) h.getRange(i + 2, 1, 1, 2).setValues([[id, foto]]);
-  else h.appendRow([id, foto]);
+  ponerFila(h, i >= 0 ? i + 2 : 0, [id, foto]);
   return true;
 }
 
@@ -536,8 +535,7 @@ function guardarCasa(c) {
     return f[m.casa] === casa;
   });
   const fila = aFila(o, m, COLUMNAS_CASAS, m.__ancho);
-  if (i >= 0) h.getRange(i + 2, 1, 1, fila.length).setValues([fila]);
-  else h.appendRow(fila);
+  ponerFila(h, i >= 0 ? i + 2 : 0, fila);
   return o;
 }
 
@@ -561,7 +559,12 @@ function filasHorarios() {
   const h = hojaHorarios();
   const n = h.getLastRow() - 1;
   if (n < 1) return [];
-  return h.getRange(2, 1, n, 3).getDisplayValues();
+  return h
+    .getRange(2, 1, n, Math.max(3, h.getLastColumn()))
+    .getDisplayValues()
+    .map(function (f) {
+      return [f[0], f[1] + f.slice(3).join(''), f[2]];
+    });
 }
 
 function parsear(t) {
@@ -604,13 +607,27 @@ function mesesGuardados() {
 function guardarDato(id, valor) {
   if (!valor || typeof valor !== 'object' || Array.isArray(valor)) throw new Error('horario');
   const t = JSON.stringify(valor);
-  if (t.length > MAX_HORARIO) throw new Error('horario-grande');
+  if (t.length > MAX_DATO) throw new Error('horario-grande');
+  const partes = [];
+  for (let k = 0; k < t.length; k += PEDAZO) partes.push(t.slice(k, k + PEDAZO));
   const h = hojaHorarios();
   const i = filaFoto(h, id);
   const ahora = new Date().toISOString();
-  if (i >= 0) h.getRange(i + 2, 1, 1, 3).setValues([[id, t, ahora]]);
-  else h.appendRow([id, t, ahora]);
+  const fila = [id, partes[0] || '', ahora].concat(partes.slice(1));
+  const ancho = Math.max(fila.length, i >= 0 ? h.getLastColumn() : 3);
+  while (fila.length < ancho) fila.push('');
+  ponerFila(h, i >= 0 ? i + 2 : 0, fila);
   return ahora;
+}
+
+function ponerFila(h, fila, valores) {
+  let n = fila;
+  if (!n) {
+    n = h.getLastRow() + 1;
+    if (typeof h.getMaxRows === 'function' && typeof h.insertRowsAfter === 'function' && n > h.getMaxRows()) h.insertRowsAfter(h.getMaxRows(), 500);
+  }
+  if (typeof h.getMaxColumns === 'function' && typeof h.insertColumnsAfter === 'function' && valores.length > h.getMaxColumns()) h.insertColumnsAfter(h.getMaxColumns(), valores.length - h.getMaxColumns());
+  h.getRange(n, 1, 1, valores.length).setNumberFormat('@').setValues([valores]);
 }
 
 function prepararHoja() {
@@ -758,8 +775,7 @@ function filasAlbum() {
 function escribirFila(r) {
   const fila = [r.id, r.archivo, r.miniatura, r.fecha, r.subido, JSON.stringify(r.ninos), r.huella, r.nombre, JSON.stringify(r.atajos)];
   const h = hojaAlbum();
-  if (r.fila) h.getRange(r.fila, 1, 1, fila.length).setValues([fila]);
-  else h.appendRow(fila);
+  ponerFila(h, r.fila || 0, fila);
 }
 
 function mapaCarpetas() {
@@ -1091,8 +1107,7 @@ function guardarCaras(nuevas) {
   Object.keys(actual).forEach(function (id) {
     const i = filaFoto(h, id);
     const fila = [id, JSON.stringify(actual[id]), ahora];
-    if (i >= 0) h.getRange(i + 2, 1, 1, 3).setValues([fila]);
-    else h.appendRow(fila);
+    ponerFila(h, i >= 0 ? i + 2 : 0, fila);
   });
   return n;
 }
@@ -1174,8 +1189,7 @@ function guardarEncuesta(e) {
   const t = JSON.stringify(datos);
   if (t.length > MAX_ENCUESTA) throw new Error('encuesta-grande');
   const ahora = new Date().toISOString();
-  if (i >= 0) h.getRange(i + 2, 1, 1, 3).setValues([[id, t, ahora]]);
-  else h.appendRow([id, t, ahora]);
+  ponerFila(h, i >= 0 ? i + 2 : 0, [id, t, ahora]);
   return limpia;
 }
 
@@ -1229,13 +1243,13 @@ function responderEncuesta(datos) {
   if (persona) {
     for (let j = 0; j < filas.length; j++) if (filas[j][0] === e.id && filas[j][2] === persona) {
       if (e.ajustes && e.ajustes.editar === false) return { ok: false, error: 'ya', mensaje: 'Ya respondiste esta encuesta.' };
-      h.getRange(j + 2, 1, 1, 4).setValues([[e.id, ahora, persona, t]]);
+      ponerFila(h, j + 2, [e.id, ahora, persona, t]);
       return Object.assign({ ok: true, cambiada: true }, extra);
     }
   }
   const deEsta = filas.filter(function (f) { return f[0] === e.id; }).length;
   if (deEsta >= MAX_RESPUESTAS) return { ok: false, error: 'llena', mensaje: 'Esta encuesta ya recibió demasiadas respuestas.' };
-  h.appendRow([e.id, ahora, persona, t]);
+  ponerFila(h, 0, [e.id, ahora, persona, t]);
   return Object.assign({ ok: true, cambiada: false }, extra);
 }
 
@@ -1446,7 +1460,10 @@ function filasReportes(soloRecientes) {
       return aObjeto(f, m, COLUMNAS_REPORTES);
     })
     .filter(function (o) {
-      return esDia(o.fecha) && o.nino && (o.ausente === 'si' || o.puntos !== '');
+      if (!esDia(o.fecha) || !o.nino) return false;
+      if (o.ausente === 'si') return true;
+      const p = Number(o.puntos);
+      return o.puntos !== '' && p >= 0 && p <= 10;
     })
     .map(aReporte);
 }
@@ -1507,12 +1524,7 @@ function guardarReporte(d, rol) {
       }
     }
   }
-  if (fila < 0) {
-    fila = n + 2;
-    if (typeof h.getMaxRows === 'function' && typeof h.insertRowsAfter === 'function' && fila > h.getMaxRows()) h.insertRowsAfter(h.getMaxRows(), 500);
-  }
-  const valores = aFila(o, m, COLUMNAS_REPORTES, m.__ancho);
-  h.getRange(fila, 1, 1, valores.length).setNumberFormat('@').setValues([valores]);
+  ponerFila(h, fila < 0 ? 0 : fila, aFila(o, m, COLUMNAS_REPORTES, m.__ancho));
   return aReporte(o);
 }
 

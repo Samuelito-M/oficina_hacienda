@@ -63,6 +63,11 @@ function Qr({ texto, tam = 220 }) {
   return <div className="enc-qr" style={{ width: tam, height: tam }} role="img" aria-label="Código QR de la encuesta" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
+const hoyLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export default function Encuestas({ con, personal, nube, avisar }) {
   const [vista, setVista] = useState('lista');
   const [lista, setLista] = useState(null);
@@ -1093,7 +1098,7 @@ function Resultados({ con, inicial, avisar, falla, onVolver, onEditar, onEstado,
     setOcupado(true);
     try {
       const g = await onEstado(e, estado);
-      setE(encNormalizar({ ...g, abierta: estado === 'abierta' && (!g.cierra || g.cierra >= new Date().toISOString().slice(0, 10)) }));
+      setE(encNormalizar({ ...g, abierta: estado === 'abierta' && (!g.cierra || g.cierra >= hoyLocal()) }));
     } catch (err) {
       if (err && err.codigo === 'sesion') return falla(err);
       setError((err && err.message) || 'No se pudo cambiar.');

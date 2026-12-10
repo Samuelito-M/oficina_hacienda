@@ -91,6 +91,8 @@ Si un niño cambia de casa o de nombre en la app, su carpeta se mueve y se renom
 
 **Ayuda (chat)**: el botón 💬 Ayuda, abajo a la derecha, está en todas las pestañas. No usa inteligencia artificial ni servicios de afuera: entiende las preguntas con reglas propias (`src/lib/asistente/`). Responde cómo hacer cada cosa (los pasos están en `src/lib/asistente/guia.js`; para agregar un tema nuevo copia uno y cambia título, palabras clave y pasos) y datos de la hoja: quién trabaja, on call, días de una persona, quién descansa, cambio de casa, cumpleaños, edades, tallas, niños por casa y si el horario del mes ya está hecho. Para los datos pide la clave. Funciona en español y en inglés: detecta el idioma de cada pregunta y responde en ese idioma (botón ES/EN arriba del chat). Las palabras en inglés se traducen a las del motor en `texto.js` (FRASES_EN y PALABRAS_EN) y los pasos en inglés están en `guia.js` (EN).
 
+**Datos grandes** (desde la versión 15 del código de Google): si la lista de personal o un horario pasan de 45.000 letras (el máximo de una celda de Google), se guardan repartidos en las columnas de al lado de la misma fila en la pestaña "Horarios" (hasta 400.000 letras). No borres esas columnas. Todas las filas nuevas de la hoja se guardan como texto, para que Google no convierta fechas ni números. No cambies el nombre de las pestañas ni de los encabezados de la hoja: la app los busca por nombre.
+
 Para cambiar la clave, edita la propiedad `CLAVE` (paso 5). No hay que volver a implementar. Todos los dispositivos tendrán que escribir la clave nueva.
 
 **Reportes de los niños: links y claves.** En la pestaña **Reportes → Links y claves** se ponen dos claves más, que se guardan en las propiedades `CLAVE_CASAS` y `CLAVE_REPORTES` del Apps Script:

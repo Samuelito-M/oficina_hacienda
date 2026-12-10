@@ -320,7 +320,7 @@ export default function Ninos() {
   const api = async (datos) => {
     const c = conRef.current;
     try {
-      return await llamar(c.url, { ...datos, token: c.token });
+      return await llamar(c.url, { ...datos, token: c.token }, datos.accion === 'albumSubir' || datos.accion === 'albumCarpeta' ? 300000 : undefined);
     } catch (err) {
       if (err.codigo === 'sesion') salirPorSesion(err);
       throw err;

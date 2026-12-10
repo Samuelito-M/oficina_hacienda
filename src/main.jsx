@@ -25,7 +25,7 @@ class Protector extends Component {
         <div className="wrap" style={{ paddingBlock: 40 }}>
           <div className="alert bad" role="alert">
             <b>Algo se trabó</b>
-            <span>Recarga la página y vuelve a subir los archivos. Tu personal y las cédulas guardadas no se pierden.</span>
+            <span>Recarga la página. Lo que ya estaba guardado no se pierde; si estabas subiendo archivos, vuelve a subirlos.</span>
             <button className="mini solid" onClick={() => location.reload()}>
               Recargar
             </button>

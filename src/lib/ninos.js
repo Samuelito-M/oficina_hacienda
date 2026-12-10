@@ -87,19 +87,42 @@ export function borrarUrl() {
   return true;
 }
 
-async function intentar(url, datos) {
+const ESPERA = 90000;
+
+async function intentar(url, datos, espera) {
   let r;
+  let corte = null;
+  let reloj = null;
+  if (typeof AbortController === 'function') {
+    corte = new AbortController();
+    reloj = setTimeout(() => corte.abort(), espera);
+  }
   try {
-    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(datos), redirect: 'follow' });
-  } catch {
+    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(datos), redirect: 'follow', ...(corte ? { signal: corte.signal } : {}) });
+  } catch (e) {
+    if (reloj) clearTimeout(reloj);
+    if (corte && corte.signal.aborted) throw new NinosError('Google tardó demasiado en responder. Revisa tu internet e intenta otra vez.', 'tiempo');
     throw new NinosError('No pude conectar con la hoja de Google. Revisa tu internet y que la implementación tenga acceso "Cualquier persona".', 'red');
   }
-  if (!r.ok) throw new NinosError('La hoja de Google no respondió bien. Revisa que la dirección sea la correcta.', 'red');
+  if (!r.ok) {
+    if (reloj) clearTimeout(reloj);
+    throw new NinosError('La hoja de Google no respondió bien. Revisa que la dirección sea la correcta.', 'red');
+  }
+  let texto = '';
+  try {
+    texto = await r.text();
+  } catch {
+    if (corte && corte.signal.aborted) throw new NinosError('Google tardó demasiado en responder. Revisa tu internet e intenta otra vez.', 'tiempo');
+    throw new NinosError('Se cortó la conexión con Google. Intenta otra vez.', 'red');
+  } finally {
+    if (reloj) clearTimeout(reloj);
+  }
   let j;
   try {
-    j = await r.json();
+    j = JSON.parse(texto);
   } catch {
-    throw new NinosError('Google pidió iniciar sesión en vez de responder. En la implementación, "Quién tiene acceso" debe ser "Cualquier persona".', 'url');
+    if (/accounts\.google\.com|ServiceLogin|signin/i.test(texto)) throw new NinosError('Google pidió iniciar sesión en vez de responder. En la implementación, "Quién tiene acceso" debe ser "Cualquier persona".', 'url');
+    throw new NinosError('Google tuvo un problema o está muy ocupado. Espera un minuto e intenta otra vez.', 'url');
   }
   if (!j || typeof j !== 'object') throw new NinosError('Respuesta extraña de la hoja de Google.', 'url');
   if (!j.ok) {
@@ -109,12 +132,12 @@ async function intentar(url, datos) {
   return j;
 }
 
-export async function llamar(url, datos) {
+export async function llamar(url, datos, espera = ESPERA) {
   const opciones = Array.from(new Set([urlGeneral(url), String(url || '').trim()]));
   let ultimo;
   for (const u of opciones) {
     try {
-      return await intentar(u, datos);
+      return await intentar(u, datos, espera);
     } catch (err) {
       if (!(err instanceof NinosError) || (err.codigo !== 'url' && err.codigo !== 'red')) throw err;
       ultimo = err;

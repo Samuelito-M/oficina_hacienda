@@ -19,7 +19,19 @@ ok(S.sheets.Horarios.rows.length === 3, 'una fila por mes + config');
 ok(S.call({ accion: 'horario', mes: '2027-01', token: t }).datos.mesAnterior === '2026-12', 'enero mira a diciembre');
 ok(!S.call({ accion: 'guardarHorario', mes: '2026-13', horario: nov, token: t }).ok, 'mes inválido se rechaza');
 ok(!S.call({ accion: 'guardarHorario', mes: '2026-12', horario: 'x', token: t }).ok, 'horario inválido se rechaza');
-ok(!S.call({ accion: 'guardarHorario', mes: '2026-12', horario: { x: 'a'.repeat(50000) }, token: t }).ok, 'horario gigante se rechaza');
+ok(!S.call({ accion: 'guardarHorario', mes: '2026-12', horario: { x: 'a'.repeat(410000) }, token: t }).ok, 'horario gigante se rechaza');
+{
+  const grande = { lista: Array.from({ length: 60 }, (_, i) => ({ id: 'p' + i, nombre: 'Persona ' + i, aus: Array.from({ length: 50 }, (_, j) => ({ t: 'vac', de: '2026-01-' + String((j % 28) + 1).padStart(2, '0'), a: '2026-01-' + String((j % 28) + 1).padStart(2, '0'), n: 'nota larga de la ausencia ' + j })) })) };
+  ok(JSON.stringify(grande).length > 120000, 'lista de personal de más de 120.000 letras');
+  ok(S.call({ accion: 'guardarPersonal', lista: grande.lista, token: t }).ok, 'una lista de personal grande se guarda en varias celdas');
+  const leida = S.call({ accion: 'personal', token: t }).datos.lista;
+  ok(leida.length === 60 && leida[59].aus.length === 50 && leida[59].aus[49].n === 'nota larga de la ausencia 49', 'y se lee completa');
+  ok(S.sheets.Horarios.rows.find((r) => r[0] === 'personal').length > 3, 'ocupa más de una celda');
+  ok(S.call({ accion: 'guardarPersonal', lista: [{ id: 'p0', nombre: 'Persona 0' }], token: t }).ok, 'si se achica se vuelve a guardar');
+  const fila = S.sheets.Horarios.rows.find((r) => r[0] === 'personal');
+  ok(fila.slice(3).every((x) => x === ''), 'y se limpian las celdas sobrantes');
+  ok(S.call({ accion: 'personal', token: t }).datos.lista.length === 1, 'y se lee bien');
+}
 S.call({ accion: 'guardarHorario', mes: '2026-12', horario: nov, token: t });
 const ms = S.call({ accion: 'horarios', token: t }).meses;
 ok(ms.length === 2 && ms[0].mes === '2026-12', 'lista de meses, el más nuevo primero');
