@@ -29,7 +29,7 @@ import { recordarModo } from './lib/reportes.js';
 
 const TABS = ['inicio', 'acuerdos', 'casas', 'menu', 'ninos', 'reportes', 'horario', 'control'];
 const DIC_KEY = 'oficina-hacienda.diccionario.v1';
-const VERSION = '2.2';
+const VERSION = '2.4';
 
 function leerTab() {
   const h = (location.hash || '').replace('#', '');
@@ -465,7 +465,7 @@ export default function App() {
         {tab === 'casas' && <Casas horario={horario} analisis={analisis} errorAnalisis={errorAnalisis} personal={personal} marcas={marcas} setMarcas={setMarcas} onHorario={onHorario} onHorarioApp={onHorarioApp} onPdf={onPdf} generando={generando === 'pdf'} />}
         {tab === 'inicio' && <Inicio personal={personal} onHorarioApp={onHorarioApp} irAHorario={irAHorario} />}
         {tab === 'ninos' && <Ninos />}
-        {tab === 'reportes' && <ReportesOficina avisar={setToast} />}
+        {tab === 'reportes' && <ReportesOficina avisar={setToast} personal={personal} />}
         {tab === 'control' && <Control personal={personal} setPersonal={setPersonal} nube={nube} avisar={setToast} vivo={vivoRef} />}
         {tab === 'menu' && <Menu menu={menu} resultado={resultadoMenu} dicExtra={dicExtra} setDicExtra={setDicExtra} onMenu={onMenu} onDescargar={onDescargarMenu} generando={generando === 'menu'} />}
         </Seccion>

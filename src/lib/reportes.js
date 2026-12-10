@@ -1,8 +1,8 @@
 import { idDelScript } from './encuestas.js';
 
 export const COLORES = [
-  { k: 'azul', n: 'Azul', min: 8, rango: '8 a 10', c: '#2f6db5', tx: '#ffffff' },
-  { k: 'verde', n: 'Verde', min: 6, rango: '6 y 7', c: '#267a4c', tx: '#ffffff' },
+  { k: 'azul', n: 'Azul', min: 9, rango: '9 y 10', c: '#2f6db5', tx: '#ffffff' },
+  { k: 'verde', n: 'Verde', min: 6, rango: '6 a 8', c: '#267a4c', tx: '#ffffff' },
   { k: 'amarillo', n: 'Amarillo', min: 4, rango: '4 y 5', c: '#e3b21f', tx: '#2a2100' },
   { k: 'naranja', n: 'Naranja', min: 2, rango: '2 y 3', c: '#ec7a26', tx: '#2a1300' },
   { k: 'rojo', n: 'Rojo', min: 0, rango: '0 y 1', c: '#c73a3a', tx: '#ffffff' }
@@ -121,6 +121,14 @@ export function avisos(mapa, ninos, hoy, abiertos) {
     for (let i = 0; i <= 7; i++) {
       const d = sumarDias(hoy, -i);
       const r = mapa.get(clave(d, k.id));
+      if (r && !r.ausente && r.puntos < 2) {
+        out.push({ k, tipo: 'rojo', txt: r.motivoRojo ? `En rojo: ${r.motivoRojo.length > 140 ? `${r.motivoRojo.slice(0, 140)}…` : r.motivoRojo}` : 'Estuvo en rojo', d });
+        break;
+      }
+    }
+    for (let i = 0; i <= 7; i++) {
+      const d = sumarDias(hoy, -i);
+      const r = mapa.get(clave(d, k.id));
       if (r && (r.ficha === 'Grave' || r.ficha === 'Muy grave')) {
         out.push({ k, tipo: 'ficha', txt: `Ficha ${r.ficha.toLowerCase()} de la escuela`, d });
         break;
@@ -131,7 +139,7 @@ export function avisos(mapa, ninos, hoy, abiertos) {
     if (a != null && b != null && b - a >= 2) out.push({ k, tipo: 'baja', txt: `Bajó de ${b} a ${a} puntos en promedio en los últimos 7 días`, d: '' });
     if (!abiertos.includes(ayer) && !mapa.get(clave(ayer, k.id))) out.push({ k, tipo: 'falta', txt: 'No tiene reporte de ayer', d: ayer });
   }
-  const orden = { racha: 0, ficha: 1, baja: 2, falta: 3 };
+  const orden = { racha: 0, rojo: 1, ficha: 2, baja: 3, falta: 4 };
   return out.sort((x, y) => orden[x.tipo] - orden[y.tipo]);
 }
 
@@ -139,25 +147,57 @@ export function validarReporte(r) {
   if (r.ausente) return r.motivo && String(r.motivo).trim() ? '' : 'Escoge por qué no estuvo.';
   if (!(r.puntos >= 0 && r.puntos <= 10)) return 'Pon los puntos del día.';
   if (r.puntos < 10 && !String(r.porque || '').trim()) return 'Escribe por qué perdió puntos.';
-  if (!String(r.positivo || '').trim()) return 'Escribe el punto positivo del día.';
+  if (r.puntos >= 9 && !String(r.positivo || '').trim()) return 'Escribe el punto positivo del día.';
   if (r.puntos < 10 && !String(r.negativo || '').trim()) return 'Escribe el punto negativo del día.';
+  if (r.puntos < 2 && !String(r.motivoRojo || '').trim()) return 'Escribe el motivo del rojo: qué pasó y por qué bajó tanto.';
   if (r.tieneFicha && !FICHAS.includes(r.ficha)) return 'Escoge el tipo de ficha.';
+  if (r.salio) {
+    if (!r.salidaMotivo) return 'Escoge por qué salió de la casa.';
+    if (r.salidaMotivo === 'Otro' && !String(r.salidaOtro || '').trim()) return 'Escribe por qué salió de la casa.';
+    if (!/^\d\d:\d\d$/.test(String(r.salidaDesde || ''))) return 'Pon la hora en que salió.';
+    if (r.salidaHasta && r.salidaHasta < r.salidaDesde) return 'La hora en que volvió es antes de la hora en que salió.';
+  }
   return '';
+}
+
+export function textoSalida(s) {
+  if (!s || !s.motivo) return '';
+  return `${s.motivo}, desde las ${s.desde}${s.hasta ? ` hasta las ${s.hasta}` : ''}`;
 }
 
 export function paraEnviar(r) {
   if (r.ausente) return { ausente: true, motivo: r.motivo === 'Otro' ? `Otro: ${String(r.otroMotivo || '').trim()}`.replace(/: $/, '') : r.motivo };
-  return { puntos: r.puntos, porque: r.puntos < 10 ? r.porque : '', positivo: r.positivo, negativo: r.negativo, observacion: r.observacion, ficha: r.tieneFicha ? r.ficha : '' };
+  const out = { puntos: r.puntos, porque: r.puntos < 10 ? r.porque : '', positivo: r.positivo, negativo: r.negativo, observacion: r.observacion, ficha: r.tieneFicha ? r.ficha : '' };
+  if (r.puntos < 2) out.motivoRojo = r.motivoRojo;
+  if (r.salio) out.salida = { motivo: r.salidaMotivo === 'Otro' ? `Otro: ${String(r.salidaOtro || '').trim()}` : r.salidaMotivo, desde: r.salidaDesde, hasta: r.salidaHasta || '' };
+  return out;
 }
 
 export function borradorDe(r) {
-  if (!r) return { puntos: null, porque: '', positivo: '', negativo: '', observacion: '', ficha: '', tieneFicha: false, ausente: false, motivo: '', otroMotivo: '' };
+  if (!r) return { puntos: null, porque: '', positivo: '', negativo: '', observacion: '', ficha: '', tieneFicha: false, ausente: false, motivo: '', otroMotivo: '', motivoRojo: '', salio: false, salidaMotivo: '', salidaOtro: '', salidaDesde: '', salidaHasta: '' };
   if (r.ausente) {
     const m = String(r.motivo || '');
     const conocido = MOTIVOS.includes(m);
     return { ...borradorDe(null), ausente: true, motivo: conocido ? m : 'Otro', otroMotivo: conocido ? '' : m.replace(/^Otro:\s*/, '') };
   }
-  return { puntos: r.puntos, porque: r.porque || '', positivo: r.positivo || '', negativo: r.negativo || '', observacion: r.observacion || '', ficha: r.ficha || '', tieneFicha: !!r.ficha, ausente: false, motivo: '', otroMotivo: '' };
+  const sm = r.salida ? String(r.salida.motivo || '') : '';
+  const smConocido = MOTIVOS.includes(sm);
+  return {
+    ...borradorDe(null),
+    puntos: r.puntos,
+    porque: r.porque || '',
+    positivo: r.positivo || '',
+    negativo: r.negativo || '',
+    observacion: r.observacion || '',
+    ficha: r.ficha || '',
+    tieneFicha: !!r.ficha,
+    motivoRojo: r.motivoRojo || '',
+    salio: !!sm,
+    salidaMotivo: sm ? (smConocido ? sm : 'Otro') : '',
+    salidaOtro: sm && !smConocido ? sm.replace(/^Otro:\s*/, '') : '',
+    salidaDesde: r.salida ? r.salida.desde || '' : '',
+    salidaHasta: r.salida ? r.salida.hasta || '' : ''
+  };
 }
 
 const K_SES = { casas: 'oficina-hacienda.reporte.casas', reportes: 'oficina-hacienda.reporte.reportes' };
@@ -223,7 +263,7 @@ export function modoGuardado() {
 export function filasExcel(lista, nombreDe) {
   return lista.map(([d, r]) => {
     const c = r.ausente ? null : colorDe(r.puntos);
-    return [d, nombreDe(r), r.casa || '', r.ausente ? '' : r.puntos, c ? c.n : 'No estuvo', r.ausente ? r.motivo || '' : r.porque || '', r.positivo || '', r.negativo || '', r.observacion || '', r.ficha || '', r.quien || ''];
+    return [d, nombreDe(r), r.casa || '', r.ausente ? '' : r.puntos, c ? c.n : 'No estuvo', r.ausente ? r.motivo || '' : r.porque || '', r.positivo || '', r.negativo || '', r.observacion || '', r.motivoRojo || '', textoSalida(r.salida), r.ficha || '', r.quien || ''];
   });
 }
 
@@ -237,6 +277,8 @@ export const COLUMNAS_EXCEL = [
   { t: 'Punto positivo', w: 40 },
   { t: 'Punto negativo', w: 40 },
   { t: 'Observaciones', w: 40 },
+  { t: 'Motivo del rojo', w: 40 },
+  { t: 'Salió de la casa', w: 30 },
   { t: 'Ficha de la escuela', w: 14 },
   { t: 'Llenó', w: 18 }
 ];

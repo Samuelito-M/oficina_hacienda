@@ -7,6 +7,7 @@ import {
   COLORES,
   COLUMNAS_EXCEL,
   avisos,
+  textoSalida,
   bonita,
   clave,
   colorDe,
@@ -35,6 +36,8 @@ const FILTROS = [
   ['negativo', 'Negativos'],
   ['porque', 'Por qué perdió puntos'],
   ['observacion', 'Observaciones'],
+  ['motivoRojo', 'Motivo del rojo'],
+  ['salida', 'Salidas'],
   ['ficha', 'Fichas de la escuela']
 ];
 const SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -99,9 +102,19 @@ function Tarjeta({ d, r, onBorrar }) {
           <p>
             <b>Negativo:</b> {r.negativo || '—'}
           </p>
+          {r.motivoRojo && (
+            <p className="rp-rojo">
+              <b>Motivo del rojo:</b> {r.motivoRojo}
+            </p>
+          )}
           {r.observacion && (
             <p>
               <b>Observación:</b> {r.observacion}
+            </p>
+          )}
+          {r.salida && (
+            <p>
+              <b>Salió de la casa:</b> {textoSalida(r.salida)}
             </p>
           )}
         </>
@@ -551,7 +564,7 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
         if (!g || g.l !== lu) grupos.push((g = { l: lu, items: [] }));
         g.items.push(it);
       }
-      const texto = (r) => (filtro === 'ficha' ? (r.ficha ? `Ficha ${r.ficha.toLowerCase()}` : '') : r[filtro] || '');
+      const texto = (r) => (filtro === 'ficha' ? (r.ficha ? `Ficha ${r.ficha.toLowerCase()}` : '') : filtro === 'salida' ? textoSalida(r.salida) : r[filtro] || '');
       const meses = Array.from({ length: 12 }, (_, i) => {
         const d = parseDia(`${hoy.slice(0, 7)}-01`);
         d.setMonth(d.getMonth() - i);
@@ -889,12 +902,12 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
   } else {
     cuerpo = (
       <>
-        <p className="hint">La app los revisa sola: 3 días seguidos en naranja o rojo, una ficha grave o muy grave en la última semana, un niño que bajó 2 puntos o más frente a la semana anterior, y reportes que faltaron ayer.</p>
+        <p className="hint">La app los revisa sola: 3 días seguidos en naranja o rojo, un día en rojo en la última semana (con su motivo), una ficha grave o muy grave en la última semana, un niño que bajó 2 puntos o más frente a la semana anterior, y reportes que faltaron ayer.</p>
         <div className="rp-grid" id="rp-avisos">
           {avisosLista.map((a, i) => (
             <article key={i} className={`rp-card rp-aviso ${a.tipo}`}>
               <span className="rp-aviso-ic" aria-hidden="true">
-                {a.tipo === 'racha' ? '!' : a.tipo === 'ficha' ? 'F' : a.tipo === 'baja' ? '▼' : '?'}
+                {a.tipo === 'racha' ? '!' : a.tipo === 'rojo' ? 'R' : a.tipo === 'ficha' ? 'F' : a.tipo === 'baja' ? '▼' : '?'}
               </span>
               <div>
                 <b>{a.k.nombre}</b> · {a.k.casa}

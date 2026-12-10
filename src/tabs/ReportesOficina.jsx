@@ -87,7 +87,87 @@ function Llave({ rol, puesta, url, token, onClaves, avisar, onSesion }) {
   );
 }
 
-export default function ReportesOficina({ avisar }) {
+function Fijos({ url, token, personal, avisar, onSesion }) {
+  const [datos, setDatos] = useState(null);
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+
+  useEffect(() => {
+    llamar(url, { accion: 'reportesAjustes', token })
+      .then((r) => setDatos({ fijos: (r.ajustes && r.ajustes.fijos) || {}, casas: r.casas || [] }))
+      .catch((e) => {
+        if (e instanceof NinosError && e.codigo === 'sesion') onSesion(e.message);
+        else setError(e instanceof NinosError ? e.message : 'No se pudo cargar.');
+      });
+  }, [token]);
+
+  if (error) return <p className="err-txt">{error}</p>;
+  if (!datos) return null;
+
+  const nombre = (id) => (personal.find((p) => p.id === id) || {}).nombre || id;
+  const todos = [...personal].filter((p) => p && p.id && p.nombre).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+
+  const guardar = async (fijos) => {
+    setOcupado(true);
+    setError('');
+    try {
+      const r = await llamar(url, { accion: 'guardarReportesAjustes', token, ajustes: { fijos } });
+      setDatos((d) => ({ ...d, fijos: r.ajustes.fijos }));
+      avisar('Guardado. Ya sale en el formulario de esa casa.');
+    } catch (e) {
+      if (e instanceof NinosError && e.codigo === 'sesion') return onSesion(e.message);
+      setError(e instanceof NinosError ? e.message : 'No se pudo guardar.');
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <article className="rp-card rp-fijos" id="rp-fijos">
+      <h3>Quién sale siempre en cada casa</h3>
+      <p className="hint">En el formulario de las casas, en “¿Quién eres?”, siempre salen los padres de casa y los auxiliares del horario de ese día. Aquí agregas a otras personas que deben salir siempre en una casa, aunque no estén en el horario.</p>
+      <div className="rp-fijos-lista">
+        {datos.casas.map((c) => {
+          const ids = datos.fijos[c] || [];
+          return (
+            <div className="rp-fijo" key={c} data-casa={c}>
+              <b>{c}</b>
+              <div className="rp-chips">
+                {ids.map((id) => (
+                  <span key={id} className="rp-chip fuera">
+                    {nombre(id)}
+                    <button type="button" className="rp-quitar" aria-label={`Quitar a ${nombre(id)} de ${c}`} disabled={ocupado} onClick={() => guardar({ ...datos.fijos, [c]: ids.filter((x) => x !== id) })}>
+                      ×
+                    </button>
+                  </span>
+                ))}
+                <select
+                  className="rp-sel"
+                  value=""
+                  disabled={ocupado}
+                  aria-label={`Agregar a alguien fijo en ${c}`}
+                  onChange={(e) => e.target.value && guardar({ ...datos.fijos, [c]: [...ids, e.target.value] })}
+                >
+                  <option value="">+ Agregar persona…</option>
+                  {todos
+                    .filter((p) => !ids.includes(p.id))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre}
+                        {p.area ? ` (${p.area})` : ''}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </article>
+  );
+}
+
+export default function ReportesOficina({ avisar, personal = [] }) {
   const [con, setCon] = useState(leerConexion);
   const [claves, setClaves] = useState(null);
   const [version, setVersion] = useState(0);
@@ -146,7 +226,7 @@ export default function ReportesOficina({ avisar }) {
         <>
           <details className="rp-claves rp-no-imp" open={abiertas} onToggle={(e) => setAbiertas(e.currentTarget.open)}>
             <summary>
-              <b>Links y claves</b> <span className="hint">· para mandar a las casas y a los psicólogos</span>
+              <b>Links, claves y quién llena</b> <span className="hint">· para mandar a las casas y a los psicólogos</span>
             </summary>
             {claves && (
               <div className="rp-grid dos">
@@ -155,6 +235,7 @@ export default function ReportesOficina({ avisar }) {
                 ))}
               </div>
             )}
+            {version >= 16 && <Fijos url={con.url} token={con.token} personal={personal} avisar={avisar} onSesion={sinSesion} />}
             <p className="hint">Cada link pide su propia clave la primera vez. Si alguien deja de trabajar, cambia la clave y dale la nueva solo a los que siguen.</p>
           </details>
           {version >= 13 && <Reportes url={con.url} token={con.token} onSinSesion={sinSesion} puedeBorrar={version >= 14} avisar={avisar} />}

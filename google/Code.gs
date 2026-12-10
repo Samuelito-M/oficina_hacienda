@@ -1,4 +1,4 @@
-const VERSION = 15;
+const VERSION = 17;
 const HOJA = 'Ninos';
 const HOJA_FOTOS = 'Fotos';
 const HOJA_CASAS = 'Casas';
@@ -26,14 +26,16 @@ const MAX_ENCUESTA = 45000;
 const MAX_ENCUESTAS = 200;
 const MAX_RESPUESTAS = 1000;
 const HOJA_REPORTES = 'Reportes diarios';
-const COLUMNAS_REPORTES = ['fecha', 'nino', 'nombre', 'casa', 'puntos', 'color', 'porque', 'positivo', 'negativo', 'observacion', 'ficha', 'ausente', 'motivo', 'quien', 'guardado'];
+const COLUMNAS_REPORTES = ['fecha', 'nino', 'nombre', 'casa', 'puntos', 'color', 'porque', 'positivo', 'negativo', 'observacion', 'ficha', 'ausente', 'motivo', 'quien', 'guardado', 'motivo_rojo', 'salida_motivo', 'salida_desde', 'salida_hasta'];
 const CASAS_REPORTE = ['Casa 1', 'Casa 2', 'Casa 3', 'Casa 4', 'Casa Esther'];
 const FICHAS_REPORTE = ['Muy leve', 'Leve', 'Grave', 'Muy grave'];
 const HORA_CIERRE = 9;
 const CLAVES_ROL = { casas: 'CLAVE_CASAS', reportes: 'CLAVE_REPORTES' };
 const DIAS_REPORTES_DEFECTO = 70;
 const MAX_DIAS_REPORTES = 400;
-const FILAS_RECIENTES = 1500;
+const FILAS_RECIENTES = 4000;
+const SEMANAS_CASAS = 8;
+const MAX_FIJOS = 10;
 
 function doGet() {
   return ContentService.createTextOutput('Oficina Hacienda: servicio activo.');
@@ -53,11 +55,12 @@ function doPost(e) {
 function atender(datos) {
   const accion = String(datos.accion || '');
   if (accion === 'entrar') return entrar(String(datos.clave || ''), String(datos.para || ''));
-  if (accion === 'reporteInicio' || accion === 'reporteDia' || accion === 'reporteGuardar') {
+  if (accion === 'reporteInicio' || accion === 'reporteDia' || accion === 'reporteGuardar' || accion === 'reporteSemana') {
     const rol = rolDe(String(datos.token || ''));
     if (rol !== 'casas' && rol !== 'oficina') return { ok: false, error: 'sesion', mensaje: 'La clave cambió o tu sesión venció. Vuelve a escribir la clave de las casas.' };
     if (accion === 'reporteInicio') return conErrores(function () { return Object.assign({ ok: true, version: VERSION }, reporteInicio()); });
     if (accion === 'reporteDia') return conErrores(function () { return { ok: true, reportes: reporteDia(String(datos.casa || ''), String(datos.fecha || ''), rol) }; });
+    if (accion === 'reporteSemana') return conErrores(function () { return Object.assign({ ok: true }, reporteSemana(String(datos.casa || ''), String(datos.lunes || ''))); });
     return conCandado(function () { return { ok: true, reporte: guardarReporte(datos, rol) }; });
   }
   if (accion === 'reportesVer') {
@@ -100,6 +103,8 @@ function atender(datos) {
   if (accion === 'caras') return { ok: true, caras: leerCaras() };
   if (accion === 'guardarCaras') return conCandado(() => ({ ok: true, guardadas: guardarCaras(datos.nuevas) }));
   if (accion === 'borrarReporte') return conCandado(function () { return { ok: true, borrado: borrarReporte(String(datos.fecha || ''), String(datos.nino || '')) }; });
+  if (accion === 'reportesAjustes') return { ok: true, version: VERSION, ajustes: ajustesReportes(filasHorarios()), casas: casasDeNinos(ninosParaReporte()) };
+  if (accion === 'guardarReportesAjustes') return conCandado(function () { return { ok: true, ajustes: guardarAjustesReportes(datos.ajustes) }; });
   if (accion === 'clavesReportes') return { ok: true, version: VERSION, claves: estadoClaves() };
   if (accion === 'guardarClaveReporte') return conCandado(function () { return { ok: true, claves: guardarClaveRol(String(datos.rol || ''), String(datos.clave || '')) }; });
   if (accion === 'guardarCasa') return conCandado(() => ({ ok: true, casa: guardarCasa(datos.casa || {}) }));
@@ -213,6 +218,10 @@ const ERRORES_REPORTE = {
   'reporte-negativo': 'Escribe el punto negativo del día.',
   'reporte-ficha': 'Escoge el tipo de ficha.',
   'reporte-casa': 'Escoge la casa.',
+  'reporte-rojo': 'Escribe el motivo del rojo: qué pasó y por qué bajó tanto.',
+  'reporte-salida': 'Escoge por qué salió de la casa y desde qué hora.',
+  'reporte-semana': 'Esa semana no se puede ver.',
+  'reporte-ajustes': 'No se pudieron guardar las personas fijas.',
   'reporte-borrar': 'Ese reporte ya no existe. Toca Actualizar.',
   'clave-rol': 'Esa clave no existe.',
   'clave-corta': 'La clave debe tener al menos 4 letras o números.',
@@ -1318,7 +1327,7 @@ function fechaReporte(fecha, rol) {
 }
 
 function colorReporte(p) {
-  return p >= 8 ? 'Azul' : p >= 6 ? 'Verde' : p >= 4 ? 'Amarillo' : p >= 2 ? 'Naranja' : 'Rojo';
+  return p >= 9 ? 'Azul' : p >= 6 ? 'Verde' : p >= 4 ? 'Amarillo' : p >= 2 ? 'Naranja' : 'Rojo';
 }
 
 function ninosParaReporte() {
@@ -1379,6 +1388,41 @@ function padresDeCasa(filas, mes) {
   return out;
 }
 
+function ajustesReportes(filas) {
+  const f = filas.filter(function (x) {
+    return x[0] === 'reportes';
+  })[0];
+  const d = (f && parsear(f[1])) || {};
+  const fijos = {};
+  if (d.fijos && typeof d.fijos === 'object') {
+    Object.keys(d.fijos).forEach(function (c) {
+      if (Array.isArray(d.fijos[c])) fijos[c] = d.fijos[c].map(String).slice(0, MAX_FIJOS);
+    });
+  }
+  return { fijos: fijos };
+}
+
+function guardarAjustesReportes(a) {
+  if (!a || typeof a !== 'object' || !a.fijos || typeof a.fijos !== 'object' || Array.isArray(a.fijos)) throw new Error('reporte-ajustes');
+  const fijos = {};
+  Object.keys(a.fijos)
+    .slice(0, 30)
+    .forEach(function (c) {
+      const casa = texto(c, 40);
+      const ids = (Array.isArray(a.fijos[c]) ? a.fijos[c] : [])
+        .map(function (x) {
+          return texto(x, 60);
+        })
+        .filter(String);
+      const unicos = ids.filter(function (x, i) {
+        return ids.indexOf(x) === i;
+      });
+      if (casa && unicos.length) fijos[casa] = unicos.slice(0, MAX_FIJOS);
+    });
+  guardarDato('reportes', { fijos: fijos });
+  return { fijos: fijos };
+}
+
 function cuidadoresDe(fecha, filas, nombres) {
   const out = {};
   const f = filas.filter(function (x) {
@@ -1387,8 +1431,9 @@ function cuidadoresDe(fecha, filas, nombres) {
   const h = f ? parsear(f[1]) : null;
   const dia = h && h.dias ? h.dias[String(+fecha.slice(8))] : null;
   const padres = padresDeCasa(filas, fecha.slice(0, 7));
+  const fijos = ajustesReportes(filas).fijos;
   CASAS_REPORTE.forEach(function (c) {
-    const ids = (padres[c] || []).concat(dia && typeof dia === 'object' && Array.isArray(dia[c]) ? dia[c] : []);
+    const ids = (padres[c] || []).concat(fijos[c] || [], dia && typeof dia === 'object' && Array.isArray(dia[c]) ? dia[c] : []);
     const ns = [];
     ids.forEach(function (id) {
       const t = String(id || '');
@@ -1444,6 +1489,8 @@ function aReporte(o) {
   ['porque', 'positivo', 'negativo', 'observacion', 'ficha'].forEach(function (k) {
     if (o[k]) r[k] = o[k];
   });
+  if (o.motivo_rojo) r.motivoRojo = o.motivo_rojo;
+  if (o.salida_motivo) r.salida = { motivo: o.salida_motivo, desde: o.salida_desde || '', hasta: o.salida_hasta || '' };
   return r;
 }
 
@@ -1489,7 +1536,7 @@ function guardarReporte(d, rol) {
   const r = d.reporte && typeof d.reporte === 'object' ? d.reporte : {};
   const quien = texto(d.quien, 60);
   if (!quien) throw new Error('reporte-quien');
-  const o = { fecha: fecha, nino: nino.id, nombre: nino.nombre, casa: nino.casa, puntos: '', color: '', porque: '', positivo: '', negativo: '', observacion: '', ficha: '', ausente: '', motivo: '', quien: quien, guardado: new Date().toISOString() };
+  const o = { fecha: fecha, nino: nino.id, nombre: nino.nombre, casa: nino.casa, puntos: '', color: '', porque: '', positivo: '', negativo: '', observacion: '', ficha: '', ausente: '', motivo: '', quien: quien, guardado: new Date().toISOString(), motivo_rojo: '', salida_motivo: '', salida_desde: '', salida_hasta: '' };
   if (r.ausente) {
     o.ausente = 'si';
     o.motivo = texto(r.motivo, 80);
@@ -1502,13 +1549,24 @@ function guardarReporte(d, rol) {
     o.porque = p < 10 ? texto(r.porque, 400) : '';
     if (p < 10 && !o.porque) throw new Error('reporte-porque');
     o.positivo = texto(r.positivo, 600);
-    if (!o.positivo) throw new Error('reporte-positivo');
+    if (p >= 9 && !o.positivo) throw new Error('reporte-positivo');
     o.negativo = texto(r.negativo, 600);
     if (p < 10 && !o.negativo) throw new Error('reporte-negativo');
     o.observacion = texto(r.observacion, 1000);
     const fi = String(r.ficha || '');
     if (fi && FICHAS_REPORTE.indexOf(fi) < 0) throw new Error('reporte-ficha');
     o.ficha = fi;
+    if (p < 2) {
+      o.motivo_rojo = texto(r.motivoRojo, 1500);
+      if (!o.motivo_rojo) throw new Error('reporte-rojo');
+    }
+    const sa = r.salida && typeof r.salida === 'object' ? r.salida : null;
+    if (sa) {
+      o.salida_motivo = texto(sa.motivo, 80);
+      o.salida_desde = esHora(sa.desde) ? String(sa.desde) : '';
+      o.salida_hasta = esHora(sa.hasta) ? String(sa.hasta) : '';
+      if (!o.salida_motivo || !o.salida_desde) throw new Error('reporte-salida');
+    }
   }
   const h = hojaReportes();
   const m = mapa(h, COLUMNAS_REPORTES);
@@ -1543,6 +1601,36 @@ function borrarReporte(fecha, nino) {
     }
   }
   throw new Error('reporte-borrar');
+}
+
+function esHora(v) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
+}
+
+function reporteSemana(casa, lunes) {
+  if (!casa) throw new Error('reporte-casa');
+  const hoy = ahoraEc().fecha;
+  if (!esDia(lunes) || new Date(lunes + 'T12:00:00Z').getUTCDay() !== 1 || lunes > hoy || lunes < sumarDias(hoy, -7 * (SEMANAS_CASAS + 1))) throw new Error('reporte-semana');
+  const fin = sumarDias(lunes, 6);
+  const ninos = ninosParaReporte();
+  const ids = {};
+  ninos.forEach(function (n) {
+    if (n.casa === casa) ids[n.id] = true;
+  });
+  const reportes = filasReportes(true)
+    .filter(function (r) {
+      return r.fecha >= lunes && r.fecha <= fin && (r.casa === casa || (ids[r.nino] && !r.casa));
+    })
+    .map(function (r) {
+      const x = { fecha: r.fecha, nino: r.nino, nombre: r.nombre };
+      if (r.ausente) x.ausente = true;
+      else {
+        x.puntos = r.puntos;
+        if (r.ficha) x.ficha = true;
+      }
+      return x;
+    });
+  return { lunes: lunes, hoy: hoy, semanas: SEMANAS_CASAS, reportes: reportes };
 }
 
 function reportesVer(desde, hasta) {

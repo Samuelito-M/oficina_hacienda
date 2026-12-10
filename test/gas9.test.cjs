@@ -14,7 +14,7 @@ S.setNow(Date.UTC(2026, 11, 9, 13, 0));
 const of = S.call({ accion: 'entrar', clave: 'K' });
 ok(of.ok && of.token.split('.').length === 2 && of.rol === 'oficina', 'la clave de oficina sigue dando el mismo tipo de sesión');
 const T = of.token;
-ok(S.call({ accion: 'clavesReportes', token: T }).version === 15, 'versión 15');
+ok(S.call({ accion: 'clavesReportes', token: T }).version === 17, 'versión 17');
 
 let r = S.call({ accion: 'entrar', clave: 'CASA1', para: 'casas' });
 ok(!r.ok && r.error === 'sin-clave', 'sin clave de casas todavía');
@@ -76,7 +76,7 @@ const g = (o) => S.call(Object.assign({ accion: 'reporteGuardar', token: tc.toke
 ok(/0 a 10/.test(g({ reporte: { puntos: 11, positivo: 'a', negativo: 'b', porque: 'c' } }).error), 'puntos fuera de rango');
 ok(/0 a 10/.test(g({ reporte: { positivo: 'a' } }).error), 'faltan puntos');
 ok(/perdió puntos/.test(g({ reporte: { puntos: 7, positivo: 'a', negativo: 'b' } }).error), 'pide por qué perdió puntos');
-ok(/positivo/.test(g({ reporte: { puntos: 10 } }).error), 'pide positivo');
+ok(/positivo/.test(g({ reporte: { puntos: 10 } }).error), 'en azul pide positivo');
 ok(/negativo/.test(g({ reporte: { puntos: 9, positivo: 'a', porque: 'x' } }).error), 'pide negativo si perdió puntos');
 ok(g({ reporte: { puntos: 10, positivo: 'Ayudó' } }).ok, 'con 10 puntos el negativo es opcional');
 ok(/tipo de ficha/.test(g({ reporte: { puntos: 7, positivo: 'a', negativo: 'b', porque: 'c', ficha: 'Rara' } }).error), 'ficha inválida');
@@ -93,9 +93,30 @@ ok(fila[0] === '2026-12-09' && fila[2] === 'Ana P.' && fila[3] === 'Casa 1' && f
 ok(g({ fecha: '2026-12-08', nino: beto.id, reporte: { ausente: true, motivo: 'Visita familiar' } }).ok, 'no estuvo, ayer antes de las 9');
 ok(/por qué no estuvo/.test(g({ nino: beto.id, reporte: { ausente: true } }).error), 'pide motivo si no estuvo');
 ok(S.call({ accion: 'reporteGuardar', token: tc.token, fecha: '2026-12-09', nino: caro.id, quien: 'Visitante', reporte: { puntos: 3, positivo: 'a', negativo: 'b', porque: 'c' } }).ok, 'otra casa');
+ok(S.call({ accion: 'reporteGuardar', token: tc.token, fecha: '2026-12-09', nino: caro.id, quien: 'Visitante', reporte: { puntos: 8, negativo: 'b', porque: 'c' } }).ok, 'en verde el positivo es opcional');
+ok(S.sheets['Reportes diarios'].rows.find((x) => x[1] === caro.id)[5] === 'Verde', '8 puntos es verde');
 
+ok(/motivo del rojo/.test(g({ nino: beto.id, reporte: { puntos: 1, positivo: 'a', negativo: 'b', porque: 'c' } }).error), 'en rojo pide el motivo del rojo');
+r = g({ nino: beto.id, reporte: { puntos: 1, positivo: 'a', negativo: 'b', porque: 'c', motivoRojo: 'Se escapó de la escuela y peleó', salida: { motivo: 'Hospital o cita médica', desde: '14:00', hasta: '16:30' } } });
+ok(r.ok && r.reporte.motivoRojo === 'Se escapó de la escuela y peleó' && r.reporte.salida.desde === '14:00' && r.reporte.salida.hasta === '16:30', 'guarda motivo del rojo y salida por horas');
+ok(/salió de la casa/.test(g({ nino: beto.id, reporte: { puntos: 8, positivo: 'a', negativo: 'b', porque: 'c', salida: { motivo: 'Visita familiar', desde: '25:00' } } }).error), 'la salida necesita una hora válida');
+r = g({ nino: beto.id, reporte: { puntos: 8, positivo: 'a', negativo: 'b', porque: 'c', motivoRojo: 'no se guarda', salida: { motivo: 'Visita familiar', desde: '09:00' } } });
+ok(r.ok && !r.reporte.motivoRojo && r.reporte.salida.motivo === 'Visita familiar' && r.reporte.salida.hasta === '', 'si no está en rojo no guarda motivo del rojo; la hora de regreso es opcional');
+const encab = S.sheets['Reportes diarios'].rows[0];
+ok(encab.includes('motivo_rojo') && encab.includes('salida_desde'), 'columnas nuevas en la hoja');
+let sem = S.call({ accion: 'reporteSemana', token: tc.token, casa: 'Casa 1', lunes: '2026-12-07' });
+ok(sem.ok && sem.reportes.length === 3 && sem.reportes.every((x) => !('positivo' in x) && !('porque' in x)), 'la casa ve su semana sin los textos');
+ok(S.call({ accion: 'reporteSemana', token: tc.token, casa: 'Casa 1', lunes: '2026-12-08' }).ok === false, 'la semana empieza en lunes');
+ok(S.call({ accion: 'reporteSemana', token: tc.token, casa: 'Casa 1', lunes: '2026-09-07' }).ok === false, 'solo las últimas semanas');
+ok(S.call({ accion: 'reporteSemana', token: tr.token, casa: 'Casa 1', lunes: '2026-12-07' }).error === 'sesion', 'reportes no usa esta acción');
+ok(S.call({ accion: 'reportesAjustes', token: tc.token }).error === 'sesion', 'las casas no ven los ajustes');
+ok(S.call({ accion: 'guardarReportesAjustes', token: T, ajustes: { fijos: { 'Casa 1': ['juan', 'juan', ''] } } }).ajustes.fijos['Casa 1'].join() === 'juan', 'guarda personas fijas sin repetir');
+S.call({ accion: 'guardarPersonal', token: T, lista: [{ id: 'luz', nombre: 'Luz María' }, { id: 'juan', nombre: 'Juan Fijo', area: 'Mantenimiento' }] });
+ini = S.call({ accion: 'reporteInicio', token: tc.token });
+ok(ini.cuidadores['2026-12-09']['Casa 1'].join() === 'Rosa,Pedro,Juan Fijo,Luz María', 'la persona fija sale siempre en su casa: ' + ini.cuidadores['2026-12-09']['Casa 1'].join());
+ok(S.call({ accion: 'reportesAjustes', token: T }).ajustes.fijos['Casa 1'][0] === 'juan', 'la oficina lee los ajustes');
 let dia = S.call({ accion: 'reporteDia', token: tc.token, casa: 'Casa 1', fecha: '2026-12-09' });
-ok(dia.ok && dia.reportes.length === 1 && dia.reportes[0].nino === ana.id, 'reportes de la casa y el día');
+ok(dia.ok && dia.reportes.length === 2 && dia.reportes.some((x) => x.nino === ana.id), 'reportes de la casa y el día');
 ok(S.call({ accion: 'reporteDia', token: tc.token, casa: 'Casa 1', fecha: '2026-11-01' }).ok === false, 'casas no ve días viejos');
 ok(S.call({ accion: 'reporteDia', token: T, casa: 'Casa 1', fecha: '2026-11-01' }).ok === true, 'oficina sí puede abrir días viejos');
 
@@ -106,7 +127,7 @@ ok(/se cerró/.test(g({ fecha: '2026-12-08', nino: beto.id, reporte: { ausente: 
 ok(S.call({ accion: 'reporteGuardar', token: T, fecha: '2026-12-01', nino: beto.id, quien: 'Oficina', reporte: { puntos: 10, positivo: 'Bien' } }).ok, 'oficina puede completar días viejos');
 
 let ver = S.call({ accion: 'reportesVer', token: tr.token });
-ok(ver.ok && ver.rol === 'reportes' && ver.reportes.length === 4, 'psicólogos ven los reportes');
+ok(ver.ok && ver.rol === 'reportes' && ver.reportes.length === 5, 'psicólogos ven los reportes');
 ok(ver.ninos.length === 3 && ver.casas.join() === 'Casa 1,Casa 3', 'lista de niños y casas');
 ok(ver.reportes.find((x) => x.nino === beto.id && x.fecha === '2026-12-08').ausente === true, 'ausente');
 ver = S.call({ accion: 'reportesVer', token: tr.token, desde: '2026-12-08', hasta: '2026-12-08' });
@@ -128,7 +149,7 @@ ok(S.sheets['Reportes diarios'].rows.length === filasAntes, 'no se borró nada')
 ok(S.call({ accion: 'borrarReporte', token: T, fecha: '2026-12-09', nino: ana.id }).borrado === true, 'la oficina borra un reporte');
 ok(S.sheets['Reportes diarios'].rows.length === filasAntes - 1 && !S.sheets['Reportes diarios'].rows.some((x) => x[0] === '2026-12-09' && x[1] === ana.id), 'se quitó la fila de la hoja');
 ok(/ya no existe/.test(S.call({ accion: 'borrarReporte', token: T, fecha: '2026-12-09', nino: ana.id }).error), 'borrar dos veces avisa');
-ok(S.call({ accion: 'reportesVer', token: tr.token }).reportes.length === 3, 'ya no sale en los reportes');
+ok(S.call({ accion: 'reportesVer', token: tr.token }).reportes.length === 4, 'ya no sale en los reportes');
 S.call({ accion: 'guardarClaveReporte', token: T, rol: 'casas', clave: 'CASA2' });
 ok(S.call({ accion: 'reporteInicio', token: tc.token }).error === 'sesion', 'al cambiar la clave de casas, se cierra su sesión');
 ok(S.call({ accion: 'reportesVer', token: tr.token }).ok, 'reportes sigue igual');

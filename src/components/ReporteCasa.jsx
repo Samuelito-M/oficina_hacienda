@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Entrar from './Entrar.jsx';
 import { NinosError, llamar } from '../lib/ninos.js';
-import { COLORES, FICHAS, MOTIVOS, bonita, borradorDe, cerrarSesionRol, colorDe, guardarSesionRol, leerSesionRol, paraEnviar, recordarModo, validarReporte } from '../lib/reportes.js';
+import { COLORES, FICHAS, MOTIVOS, bonita, borradorDe, clave, corto, diaSemana, lunesDe, parseDia, promedio, sumarDias, cerrarSesionRol, colorDe, guardarSesionRol, leerSesionRol, paraEnviar, recordarModo, validarReporte } from '../lib/reportes.js';
 
 const K_YO = 'oficina-hacienda.reporte.yo';
 const OTRA = '__otra__';
@@ -53,6 +53,9 @@ export default function ReporteCasa({ urlLink = '' }) {
   const [err, setErr] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState('');
+  const [semOff, setSemOff] = useState(0);
+  const [semana, setSemana] = useState(null);
+  const [cargandoSem, setCargandoSem] = useState(false);
 
   useEffect(() => {
     recordarModo('casas');
@@ -103,6 +106,36 @@ export default function ReporteCasa({ urlLink = '' }) {
       setOtro(yo.quien);
     } else setSel('');
   }, [ini, yo.casa, dia, lista]);
+
+  const cargarSemana = async (off = semOff) => {
+    if (!ini) return;
+    const lunes = sumarDias(lunesDe(ini.hoy), -7 * off);
+    setCargandoSem(true);
+    setError('');
+    try {
+      const r = await llamar(ses.url, { accion: 'reporteSemana', token: ses.token, casa: yo.casa, lunes });
+      setSemana({ casa: yo.casa, lunes, reportes: r.reportes || [], maximo: r.semanas || 8 });
+    } catch (e) {
+      if (!sinSesion(e)) setError(e instanceof NinosError ? e.message : 'No se pudo cargar. Revisa el internet.');
+    } finally {
+      setCargandoSem(false);
+    }
+  };
+
+  const verSemana = () => {
+    if (!yo.casa) return setErr('Escoge tu casa.');
+    setErr('');
+    setSemOff(0);
+    setSemana(null);
+    setPaso('semana');
+    cargarSemana(0);
+    window.scrollTo({ top: 0 });
+  };
+
+  const actualizarTodo = async () => {
+    await cargar();
+    await cargarDia();
+  };
 
   const cargarDia = async (casa = yo.casa, d = dia) => {
     setCargandoDia(true);
@@ -310,7 +343,29 @@ export default function ReporteCasa({ urlLink = '' }) {
             <button type="button" className="enc-btn" id="rc-ver" onClick={irALista}>
               Ver los niños
             </button>
+            {yo.casa && (
+              <button type="button" className="enc-btn sec" id="rc-semana" onClick={verSemana}>
+                Ver la semana de {yo.casa}
+              </button>
+            )}
           </>
+        )}
+
+        {paso === 'semana' && (
+          <SemanaCasa
+            casa={yo.casa}
+            ninos={ninos}
+            semana={semana}
+            hoy={ini.hoy}
+            semOff={semOff}
+            cargando={cargandoSem}
+            error={error}
+            onCambiar={(o) => {
+              setSemOff(o);
+              cargarSemana(o);
+            }}
+            onVolver={() => setPaso(reportes ? 'lista' : 'casa')}
+          />
         )}
 
         {paso === 'lista' && (
@@ -364,8 +419,11 @@ export default function ReporteCasa({ urlLink = '' }) {
               </div>
             )}
             <p className="enc-nota">Toca un niño para llenar su reporte o corregirlo. {esHoy ? `El de hoy se puede llenar hasta mañana a las ${ini.cierre}:00.` : `El de ayer se cierra hoy a las ${ini.cierre}:00.`}</p>
-            <button type="button" className="enc-btn sec" id="rc-actualizar" disabled={cargandoDia} onClick={() => cargarDia()}>
+            <button type="button" className="enc-btn sec" id="rc-actualizar" disabled={cargandoDia} onClick={actualizarTodo}>
               {cargandoDia ? 'Actualizando…' : 'Actualizar la lista'}
+            </button>
+            <button type="button" className="enc-btn sec" id="rc-semana-2" onClick={verSemana}>
+              Ver la semana de {yo.casa}
             </button>
           </>
         )}
@@ -408,7 +466,7 @@ function FormNino({ nombre, dia, b, setB, err, guardando, onGuardar, onVolver, c
         <p className="enc-nota">{bonita(dia)}</p>
         <label className="rc-check">
           <input type="checkbox" id="rc-aus" checked={b.ausente} onChange={(e) => cambiar({ ausente: e.target.checked, motivo: e.target.checked && !b.motivo ? MOTIVOS[0] : b.motivo })} />
-          No estuvo en la casa este día
+          No estuvo en la casa en todo el día
         </label>
       </div>
 
@@ -471,6 +529,13 @@ function FormNino({ nombre, dia, b, setB, err, guardando, onGuardar, onVolver, c
               ))}
             </div>
           </fieldset>
+          {b.puntos != null && b.puntos < 2 && (
+            <label className="enc-tarjeta enc-preg rc-campo rc-rojo">
+              <span className="rc-leg">Motivo del rojo</span>
+              <span className="enc-nota">Cuenta por qué está tan mal: qué pasó y cuál fue la situación por la que bajó tanto.</span>
+              <textarea id="rc-motivo-rojo" rows={4} maxLength={1500} value={b.motivoRojo} onChange={(e) => cambiar({ motivoRojo: e.target.value })} />
+            </label>
+          )}
           {b.puntos != null && b.puntos < 10 && (
             <label className="enc-tarjeta enc-preg rc-campo">
               <span className="rc-leg">¿Por qué perdió puntos?</span>
@@ -478,7 +543,9 @@ function FormNino({ nombre, dia, b, setB, err, guardando, onGuardar, onVolver, c
             </label>
           )}
           <label className="enc-tarjeta enc-preg rc-campo">
-            <span className="rc-leg">Punto positivo del día</span>
+            <span className="rc-leg">
+              Punto positivo del día{b.puntos != null && b.puntos < 9 && <span className="enc-opc"> · opcional</span>}
+            </span>
             <textarea id="rc-positivo" rows={2} maxLength={600} value={b.positivo} onChange={(e) => cambiar({ positivo: e.target.value })} placeholder="Lo bueno que hizo" />
           </label>
           <label className="enc-tarjeta enc-preg rc-campo">
@@ -491,6 +558,47 @@ function FormNino({ nombre, dia, b, setB, err, guardando, onGuardar, onVolver, c
             </span>
             <textarea id="rc-obs" rows={3} maxLength={1000} value={b.observacion} onChange={(e) => cambiar({ observacion: e.target.value })} />
           </label>
+          <fieldset className="enc-tarjeta enc-preg">
+            <legend>¿Salió de la casa en algún momento del día?</legend>
+            <div className="enc-ops dos">
+              <button type="button" className="enc-op" id="rc-salio-no" aria-pressed={!b.salio} onClick={() => cambiar({ salio: false })}>
+                <span className="enc-radio" aria-hidden="true" />
+                No
+              </button>
+              <button type="button" className="enc-op" id="rc-salio-si" aria-pressed={b.salio} onClick={() => cambiar({ salio: true })}>
+                <span className="enc-radio" aria-hidden="true" />
+                Sí, por unas horas
+              </button>
+            </div>
+            {b.salio && (
+              <>
+                <div className="enc-ops rc-salida" id="rc-salida-motivos">
+                  {MOTIVOS.map((m) => (
+                    <button key={m} type="button" className="enc-op" aria-pressed={b.salidaMotivo === m} onClick={() => cambiar({ salidaMotivo: m })}>
+                      <span className="enc-radio" aria-hidden="true" />
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                {b.salidaMotivo === 'Otro' && (
+                  <label className="campo rc-otro">
+                    ¿Por qué salió?
+                    <input id="rc-salida-otro" value={b.salidaOtro} maxLength={70} onChange={(e) => cambiar({ salidaOtro: e.target.value })} />
+                  </label>
+                )}
+                <div className="rc-horas">
+                  <label className="campo">
+                    Salió a las
+                    <input type="time" id="rc-salida-desde" value={b.salidaDesde} onChange={(e) => cambiar({ salidaDesde: e.target.value })} />
+                  </label>
+                  <label className="campo">
+                    Volvió a las <span className="enc-opc">· si ya volvió</span>
+                    <input type="time" id="rc-salida-hasta" value={b.salidaHasta} onChange={(e) => cambiar({ salidaHasta: e.target.value })} />
+                  </label>
+                </div>
+              </>
+            )}
+          </fieldset>
           <fieldset className="enc-tarjeta enc-preg">
             <legend>¿Recibió ficha de la escuela?</legend>
             <div className="enc-ops dos">
@@ -525,6 +633,106 @@ function FormNino({ nombre, dia, b, setB, err, guardando, onGuardar, onVolver, c
       <button type="button" className="enc-btn" id="rc-guardar" disabled={guardando} onClick={onGuardar}>
         {guardando ? 'Guardando…' : `Guardar reporte de ${nombre.split(' ')[0] || 'este niño'}`}
       </button>
+    </>
+  );
+}
+
+function SemanaCasa({ casa, ninos, semana, hoy, semOff, cargando, error, onCambiar, onVolver }) {
+  const lunes = sumarDias(lunesDe(hoy), -7 * semOff);
+  const dias = Array.from({ length: 7 }, (_, j) => sumarDias(lunes, j));
+  const mapa = new Map();
+  const extra = new Map();
+  if (semana && semana.lunes === lunes)
+    for (const r of semana.reportes) {
+      mapa.set(clave(r.fecha, r.nino), r);
+      if (!ninos.some((n) => n.id === r.nino)) extra.set(r.nino, { id: r.nino, nombre: r.nombre || '—' });
+    }
+  const filas = [...ninos, ...extra.values()];
+  const maximo = (semana && semana.maximo) || 8;
+  return (
+    <>
+      <button type="button" className="enc-btn sec rc-volver" id="rc-semana-volver" onClick={onVolver}>
+        ← Volver
+      </button>
+      <div className="enc-tarjeta">
+        <h1>{casa}</h1>
+        <p className="enc-nota">
+          Semana del {diaSemana(lunes)} {corto(lunes)} al {diaSemana(dias[6])} {corto(dias[6])}
+        </p>
+        <div className="rc-semnav">
+          <button type="button" className="mini" id="rc-sem-ant" disabled={semOff >= maximo || cargando} onClick={() => onCambiar(semOff + 1)}>
+            ← Anterior
+          </button>
+          <button type="button" className="mini" id="rc-sem-sig" disabled={semOff === 0 || cargando} onClick={() => onCambiar(semOff - 1)}>
+            Siguiente →
+          </button>
+        </div>
+      </div>
+      {error && (
+        <div className="alert bad" role="alert">
+          {error}
+        </div>
+      )}
+      {cargando || !semana || semana.lunes !== lunes ? (
+        !error && (
+          <p className="hint" role="status">
+            <span className="spin" aria-hidden="true" /> Cargando…
+          </p>
+        )
+      ) : (
+        <div className="enc-tarjeta rc-semana">
+          <div className="rp-scroll">
+            <table className="rp-wk" id="rc-tabla">
+              <thead>
+                <tr>
+                  <th>Niño</th>
+                  {dias.map((d) => (
+                    <th key={d}>
+                      {diaSemana(d)} {parseDia(d).getDate()}
+                    </th>
+                  ))}
+                  <th>Prom.</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filas.map((n) => {
+                  const lista = dias.map((d) => [d, mapa.get(clave(d, n.id))]).filter(([, r]) => r);
+                  return (
+                    <tr key={n.id}>
+                      <td className="rp-nom">{n.nombre}</td>
+                      {dias.map((d) => {
+                        const r = mapa.get(clave(d, n.id));
+                        if (d > hoy) return <td key={d} />;
+                        if (!r)
+                          return (
+                            <td key={d} className="vac">
+                              {d === hoy ? '…' : 'falta'}
+                            </td>
+                          );
+                        if (r.ausente)
+                          return (
+                            <td key={d} className="vac">
+                              no estuvo
+                            </td>
+                          );
+                        const c = colorDe(r.puntos);
+                        return (
+                          <td key={d} style={{ background: c.c, color: c.tx }} aria-label={`${c.n}, ${r.puntos} puntos`}>
+                            {r.puntos}
+                            {r.ficha ? ' •' : ''}
+                          </td>
+                        );
+                      })}
+                      <td className="rp-prom">{promedio(lista) ?? '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="enc-nota">• = recibió ficha de la escuela ese día. Se pueden ver las últimas {maximo} semanas.</p>
+        </div>
+      )}
     </>
   );
 }
