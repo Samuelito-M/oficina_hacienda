@@ -259,6 +259,16 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   ok(!errs2.length, 'sin errores en el celular: ' + errs2.join(' | '));
   await cx2.close();
 
+  const cxi = await b.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', isMobile: true, hasTouch: true });
+  const ip = await cxi.newPage();
+  await ip.goto(archivoApp + '?app=casas&s=PRUEBA');
+  await ip.waitForSelector('#ninos-clave');
+  ok((await ip.$$('link[rel="manifest"]')).length === 0 && (await ip.$eval('meta[name="apple-mobile-web-app-title"]', (m) => m.content)) === 'Reporte diario', 'en iPhone el link de las casas no usa el manifiesto de la app completa (el ícono guarda este link)');
+  await ip.goto(archivoApp + '#inicio');
+  await ip.waitForSelector('#tab-inicio');
+  ok((await ip.$eval('link[rel="manifest"]', (l) => l.getAttribute('href'))) === 'manifest.webmanifest', 'la app completa sigue con su manifiesto');
+  await cxi.close();
+
   const cx3 = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'es-EC', timezoneId: 'America/Guayaquil' });
   await cx3.route('https://script.google.com/**', async (route) => {
     const r = S.call(JSON.parse(route.request().postData() || '{}'));

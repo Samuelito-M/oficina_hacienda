@@ -273,17 +273,26 @@ export function manifestReporte(rol, url, base) {
   };
 }
 
+export const esIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+export function ponerManifest(href) {
+  try {
+    for (const l of document.querySelectorAll('link[rel="manifest"]')) l.remove();
+    if (!href) return;
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = href;
+    document.head.appendChild(link);
+  } catch {
+    return;
+  }
+}
+
 export function prepararIcono(rol, url) {
   try {
     const m = manifestReporte(rol, url, `${location.origin}${location.pathname}`);
-    const blob = new Blob([JSON.stringify(m)], { type: 'application/manifest+json' });
-    let link = document.querySelector('link[rel="manifest"]');
-    if (!link) {
-      link = document.createElement('link');
-      link.rel = 'manifest';
-      document.head.appendChild(link);
-    }
-    link.href = URL.createObjectURL(blob);
+    if (esIOS()) ponerManifest('');
+    else ponerManifest(URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' })));
     const titulo = document.querySelector('meta[name="apple-mobile-web-app-title"]');
     if (titulo) titulo.content = m.short_name;
     if (location.protocol.startsWith('http') && !location.search.includes(`app=${rol}`)) history.replaceState(null, '', m.start_url);

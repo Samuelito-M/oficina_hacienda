@@ -5,7 +5,7 @@ import EncuestaPublica from './components/EncuestaPublica.jsx';
 import ReporteCasa from './components/ReporteCasa.jsx';
 import ReportesSolo from './components/ReportesSolo.jsx';
 import { leerConexion } from './lib/ninos.js';
-import { leerAppReporte, leerLinkReporte, modoGuardado, prepararIcono } from './lib/reportes.js';
+import { leerAppReporte, leerLinkReporte, modoGuardado, ponerManifest, prepararIcono } from './lib/reportes.js';
 import './styles.css';
 
 class Protector extends Component {
@@ -43,6 +43,7 @@ function pantalla() {
     prepararIcono(link.rol, link.url);
     return link.rol === 'casas' ? <ReporteCasa urlLink={link.url} /> : <ReportesSolo urlLink={link.url} />;
   }
+  ponerManifest('manifest.webmanifest');
   const modo = modoGuardado();
   if (modo && !location.hash.replace('#', '') && !leerConexion().token) return modo === 'casas' ? <ReporteCasa /> : <ReportesSolo />;
   return <App />;
