@@ -228,6 +228,11 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   ok((await c.$$eval('#rc-tabla tbody tr', (l) => l.length)) === 3, 'la casa ve su semana');
   ok(/Pegó|ventana/.test(await c.textContent('#rc-tabla')) === false, 'la semana no muestra los textos');
   await c.screenshot({ path: path.join(SALIDA, 'rc-semana.png'), fullPage: true });
+  const [dlc] = await Promise.all([c.waitForEvent('download'), c.click('#rc-pdf')]);
+  const pdfCasa = path.join(SALIDA, 'semana-casa.pdf');
+  await dlc.saveAs(pdfCasa);
+  const cab = fs.readFileSync(pdfCasa).slice(0, 5).toString();
+  ok(cab === '%PDF-' && /Casa 1 semana del .*\.pdf$/.test(dlc.suggestedFilename()), 'la casa descarga el PDF de su semana: ' + dlc.suggestedFilename());
   await c.click('#rc-sem-ant');
   await c.waitForSelector('#rc-tabla');
   ok((await c.$$eval('#rc-tabla td[style]', (l) => l.length)) >= 10, 'semana anterior con puntos');

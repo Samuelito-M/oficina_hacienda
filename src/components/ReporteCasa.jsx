@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import * as PDFLib from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { cargarRecursos } from '../lib/recursos.js';
+import { generarPdfSemanaCasa } from '../lib/reportesPdf.js';
+import { descargar, MIME, nombreSeguro } from '../lib/archivos.js';
 import Entrar from './Entrar.jsx';
 import { NinosError, llamar } from '../lib/ninos.js';
 import { COLORES, FICHAS, MOTIVOS, bonita, borradorDe, clave, corto, diaSemana, lunesDe, parseDia, promedio, sumarDias, cerrarSesionRol, colorDe, guardarSesionRol, leerSesionRol, paraEnviar, recordarModo, validarReporte } from '../lib/reportes.js';
@@ -649,6 +654,31 @@ function SemanaCasa({ casa, ninos, semana, hoy, semOff, cargando, error, onCambi
     }
   const filas = [...ninos, ...extra.values()];
   const maximo = (semana && semana.maximo) || 8;
+  const [bajando, setBajando] = useState(false);
+  const [errPdf, setErrPdf] = useState('');
+  const bajarPdf = async () => {
+    setBajando(true);
+    setErrPdf('');
+    try {
+      const datos = filas.map((n) => {
+        const celdas = dias.map((d) => {
+          const r = mapa.get(clave(d, n.id));
+          if (d > hoy) return { t: 'futuro' };
+          if (!r) return { t: d === hoy ? 'hoy' : 'falta' };
+          if (r.ausente) return { t: 'aus' };
+          return { t: 'p', puntos: r.puntos, ficha: !!r.ficha };
+        });
+        return { nombre: n.nombre, celdas, prom: promedio(dias.map((d) => [d, mapa.get(clave(d, n.id))]).filter(([, r]) => r)) };
+      });
+      const out = await generarPdfSemanaCasa({ casa, dias, filas: datos, hoy }, PDFLib, fontkit, await cargarRecursos());
+      descargar(out, nombreSeguro(`${casa} semana del ${lunes}.pdf`), MIME.pdf);
+    } catch (e) {
+      console.error(e);
+      setErrPdf('No se pudo armar el PDF. Intenta otra vez.');
+    } finally {
+      setBajando(false);
+    }
+  };
   return (
     <>
       <button type="button" className="enc-btn sec rc-volver" id="rc-semana-volver" onClick={onVolver}>
@@ -731,6 +761,14 @@ function SemanaCasa({ casa, ninos, semana, hoy, semOff, cargando, error, onCambi
             </table>
           </div>
           <p className="enc-nota">• = recibió ficha de la escuela ese día. Se pueden ver las últimas {maximo} semanas.</p>
+          <button type="button" className="enc-btn" id="rc-pdf" disabled={bajando} onClick={bajarPdf}>
+            {bajando ? 'Armando el PDF…' : 'Descargar PDF de la semana'}
+          </button>
+          {errPdf && (
+            <p className="enc-falta" role="alert">
+              {errPdf}
+            </p>
+          )}
         </div>
       )}
     </>
