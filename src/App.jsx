@@ -28,7 +28,7 @@ import { recordarModo } from './lib/reportes.js';
 
 const TABS = ['inicio', 'acuerdos', 'casas', 'menu', 'ninos', 'reportes', 'horario', 'control'];
 const DIC_KEY = 'oficina-hacienda.diccionario.v1';
-const VERSION = '1.38';
+const VERSION = '2.0';
 
 function leerTab() {
   const h = (location.hash || '').replace('#', '');

@@ -51,6 +51,9 @@ S.call({
     v: 3,
     personal: [
       { id: 'rosa', n: 'Rosa', rol: 'padre', casas: ['Casa 1'] },
+      { id: 'pedro', n: 'Pedro', rol: 'padre', casas: ['Casa 1'] },
+      { id: 'ana3', n: 'Ana', rol: 'padre', casas: ['Casa 3'] },
+      { id: 'viejo', n: 'Viejo', rol: 'padre', casas: ['Casa 1'], hasta: '2026-11' },
       { id: 'luz', n: 'Luz', rol: 'aux', casas: ['Casa 1'] }
     ]
   }
@@ -63,8 +66,11 @@ ok(ini.ok && ini.hoy === '2026-12-09', 'hoy en Ecuador');
 ok(ini.dias.join() === '2026-12-09,2026-12-08', 'antes de las 9 también está abierto ayer');
 ok(ini.casas.map((c) => c.casa).join() === 'Casa 1,Casa 3', 'solo casas con niños');
 ok(ini.casas[0].ninos.length === 2 && !('nacimiento' in ini.casas[0].ninos[0]), 'niños sin datos de más');
-ok(ini.cuidadores['2026-12-09']['Casa 1'].join() === 'Rosa,Luz María' && ini.cuidadores['2026-12-09']['Casa 3'][0] === 'Visitante', 'cuidadores del horario');
-ok(ini.cuidadores['2026-12-08']['Casa 1'].join() === 'Luz María', 'cuidadores de ayer');
+ok(ini.cuidadores['2026-12-09']['Casa 1'].join() === 'Rosa,Pedro,Luz María', 'Casa 1 hoy: padres de casa siempre + auxiliar del horario, sin repetir: ' + ini.cuidadores['2026-12-09']['Casa 1'].join());
+ok(ini.cuidadores['2026-12-09']['Casa 3'].join() === 'Ana,Visitante', 'Casa 3: su madre de casa + el del horario');
+ok(ini.cuidadores['2026-12-08']['Casa 1'].join() === 'Rosa,Pedro,Luz María', 'ayer: los padres de casa salen aunque el horario no los tenga ese día');
+ok(!ini.cuidadores['2026-12-09']['Casa 1'].includes('Viejo'), 'no sale un padre de casa que ya no trabaja');
+ok(!ini.cuidadores['2026-12-09']['Casa 1'].includes('Ana'), 'cada padre de casa solo en su casa');
 
 const g = (o) => S.call(Object.assign({ accion: 'reporteGuardar', token: tc.token, fecha: '2026-12-09', nino: ana.id, quien: 'Rosa' }, o));
 ok(/0 a 10/.test(g({ reporte: { puntos: 11, positivo: 'a', negativo: 'b', porque: 'c' } }).error), 'puntos fuera de rango');

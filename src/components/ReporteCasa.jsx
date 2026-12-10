@@ -298,7 +298,7 @@ export default function ReporteCasa({ urlLink = '' }) {
                   </label>
                 )}
                 <p className="enc-nota">
-                  {cuidadores.length ? `Salen los que trabajan ${esHoy ? 'hoy' : 'ese día'} en ${yo.casa} según el horario.` : `El horario no tiene a nadie en ${yo.casa} ${esHoy ? 'hoy' : 'ese día'}. Escoge “Otra persona” y escribe tu nombre.`}
+                  {cuidadores.length ? `Salen los padres de casa de ${yo.casa} y los auxiliares que trabajan ${esHoy ? 'hoy' : 'ese día'} según el horario.` : `No hay nadie de ${yo.casa} en el horario ${esHoy ? 'hoy' : 'ese día'}. Escoge “Otra persona” y escribe tu nombre.`}
                 </p>
               </fieldset>
             )}

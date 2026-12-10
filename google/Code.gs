@@ -1346,6 +1346,21 @@ function nombresPersonal(filas) {
   return n;
 }
 
+function padresDeCasa(filas, mes) {
+  const out = {};
+  filas.forEach(function (f) {
+    if (f[0] !== 'config') return;
+    const c = parsear(f[1]);
+    (c && Array.isArray(c.personal) ? c.personal : []).forEach(function (p) {
+      if (!p || p.rol !== 'padre' || !p.id || !Array.isArray(p.casas) || !p.casas[0]) return;
+      if (typeof p.hasta === 'string' && p.hasta && p.hasta < mes) return;
+      const casa = String(p.casas[0]);
+      (out[casa] = out[casa] || []).push(String(p.id));
+    });
+  });
+  return out;
+}
+
 function cuidadoresDe(fecha, filas, nombres) {
   const out = {};
   const f = filas.filter(function (x) {
@@ -1353,14 +1368,15 @@ function cuidadoresDe(fecha, filas, nombres) {
   })[0];
   const h = f ? parsear(f[1]) : null;
   const dia = h && h.dias ? h.dias[String(+fecha.slice(8))] : null;
-  if (!dia || typeof dia !== 'object') return out;
+  const padres = padresDeCasa(filas, fecha.slice(0, 7));
   CASAS_REPORTE.forEach(function (c) {
-    const ns = (Array.isArray(dia[c]) ? dia[c] : [])
-      .map(function (id) {
-        const t = String(id || '');
-        return t.indexOf('x:') === 0 ? texto(t.slice(2), 40) : texto(nombres[t] || '', 60);
-      })
-      .filter(String);
+    const ids = (padres[c] || []).concat(dia && typeof dia === 'object' && Array.isArray(dia[c]) ? dia[c] : []);
+    const ns = [];
+    ids.forEach(function (id) {
+      const t = String(id || '');
+      const n = t.indexOf('x:') === 0 ? texto(t.slice(2), 40) : texto(nombres[t] || '', 60);
+      if (n && ns.indexOf(n) < 0) ns.push(n);
+    });
     if (ns.length) out[c] = ns;
   });
   return out;
