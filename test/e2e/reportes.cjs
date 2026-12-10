@@ -69,7 +69,7 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   const aj = S.call({ accion: 'reportesAjustes', token: T });
   ok(aj.ajustes.fijos['Casa 2'] && aj.ajustes.fijos['Casa 2'][0] === opcion.v, 'persona fija guardada para Casa 2: ' + opcion.t);
   const linkRep = await p.$eval('.rp-llave[data-rol="reportes"] .rp-link', (e) => e.value);
-  ok(/#reporte-casa&s=PRUEBA$/.test(linkCasas) && /#reportes-ninos&s=PRUEBA$/.test(linkRep), 'links con la dirección de Google');
+  ok(/\?app=casas&s=PRUEBA$/.test(linkCasas) && /\?app=reportes&s=PRUEBA$/.test(linkRep), 'links con la dirección de Google');
 
   await p.waitForSelector('.rp-card[data-casa="Casa 1"]');
   ok((await p.textContent('.rp-card[data-casa="Casa 1"] .rp-card-cab b')).trim() === '0 de 3', 'hoy nadie ha llenado Casa 1');
@@ -155,6 +155,12 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   const archivoApp = 'file://' + path.join(RAIZ, 'dist', 'index.html');
   await c.goto(archivoApp + '#reporte-casa&s=PRUEBA');
   await c.waitForSelector('#ninos-clave');
+  const man = await c.evaluate(async () => {
+    const l = document.querySelector('link[rel="manifest"]');
+    const r = await fetch(l.href);
+    return { href: l.href, m: await r.json(), titulo: document.querySelector('meta[name="apple-mobile-web-app-title"]').content };
+  });
+  ok(man.href.startsWith('blob:') && /\?app=casas&s=PRUEBA$/.test(man.m.start_url) && man.m.short_name === 'Reporte diario' && man.titulo === 'Reporte diario', 'el ícono del celular abre solo el reporte de las casas: ' + man.m.start_url);
   ok(!(await c.$('#ninos-url')) && !(await c.$('#tab-inicio')), 'formulario de casas sin menú y ya con la dirección');
   await c.fill('#ninos-clave', 'PSI1');
   await c.click('form.lock button.dl');
@@ -243,6 +249,9 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   ok(op2.includes(opcion.t.replace(/ \(.*\)$/, '')), 'la persona fija sale en Casa 2: ' + op2.join(', '));
   await c.click('#rc-casas .enc-op >> text=Casa 1');
   await c.screenshot({ path: path.join(SALIDA, 'rc-lista.png'), fullPage: true });
+  await c.goto(archivoApp + '?app=casas&s=PRUEBA');
+  await c.waitForSelector('#rc-casas, #rc-ninos', { timeout: 10000 });
+  ok(!(await c.$('#tab-inicio')), 'abrir desde el ícono (?app=casas) muestra solo el formulario');
   await c.goto(archivoApp);
   await c.waitForSelector('#rc-casas, #rc-ninos', { timeout: 10000 });
   ok(!(await c.$('#tab-inicio')), 'desde la pantalla de inicio del celular abre el formulario, no la app');
@@ -257,6 +266,8 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   });
   const q = await cx3.newPage();
   await q.goto(archivoApp + '#reportes-ninos&s=PRUEBA');
+  const manR = await q.evaluate(async () => (await (await fetch(document.querySelector('link[rel="manifest"]').href)).json()).start_url);
+  ok(/\?app=reportes&s=PRUEBA$/.test(manR), 'el ícono de reportes abre solo los reportes');
   await q.waitForSelector('#ninos-clave');
   await q.fill('#ninos-clave', 'CASA1');
   await q.click('form.lock button.dl');

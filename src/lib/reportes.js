@@ -231,7 +231,7 @@ export function cerrarSesionRol(rol) {
 
 export function linkReporte(base, url, rol) {
   const s = idDelScript(url);
-  return `${String(base).replace(/#.*$/, '')}#${RUTAS[rol]}${s ? `&s=${encodeURIComponent(s)}` : ''}`;
+  return `${String(base).replace(/[?#].*$/, '')}?app=${rol}${s ? `&s=${encodeURIComponent(s)}` : ''}`;
 }
 
 export function leerLinkReporte(hash) {
@@ -240,6 +240,57 @@ export function leerLinkReporte(hash) {
   if (!rol) return null;
   const s = new URLSearchParams(h.slice(RUTAS[rol].length + 1)).get('s') || '';
   return { rol, url: /^[A-Za-z0-9_-]{3,200}$/.test(s) ? `https://script.google.com/macros/s/${s}/exec` : '' };
+}
+
+export function leerAppReporte(search) {
+  const q = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+  const rol = q.get('app');
+  if (rol !== 'casas' && rol !== 'reportes') return null;
+  const s = q.get('s') || '';
+  return { rol, url: /^[A-Za-z0-9_-]{3,200}$/.test(s) ? `https://script.google.com/macros/s/${s}/exec` : '' };
+}
+
+export function manifestReporte(rol, url, base) {
+  const s = idDelScript(url);
+  const raiz = String(base).replace(/[?#].*$/, '');
+  const casas = rol === 'casas';
+  return {
+    id: `${raiz}?app=${rol}`,
+    name: casas ? 'Reporte diario · Hacienda of Hope' : 'Reportes de los niños · Hacienda of Hope',
+    short_name: casas ? 'Reporte diario' : 'Reportes niños',
+    description: casas ? 'Reporte diario de los niños de cada casa.' : 'Reportes diarios de los niños para dirección y psicología.',
+    lang: 'es',
+    start_url: `${raiz}?app=${rol}${s ? `&s=${encodeURIComponent(s)}` : ''}`,
+    scope: raiz,
+    display: 'standalone',
+    background_color: '#efeee9',
+    theme_color: '#2f3437',
+    icons: [
+      { src: new URL('icon-192.png', raiz).href, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: new URL('icon-512.png', raiz).href, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: new URL('icon-512.png', raiz).href, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+    ]
+  };
+}
+
+export function prepararIcono(rol, url) {
+  try {
+    const m = manifestReporte(rol, url, `${location.origin}${location.pathname}`);
+    const blob = new Blob([JSON.stringify(m)], { type: 'application/manifest+json' });
+    let link = document.querySelector('link[rel="manifest"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'manifest';
+      document.head.appendChild(link);
+    }
+    link.href = URL.createObjectURL(blob);
+    const titulo = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (titulo) titulo.content = m.short_name;
+    if (location.protocol.startsWith('http') && !location.search.includes(`app=${rol}`)) history.replaceState(null, '', m.start_url);
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 export function recordarModo(rol) {

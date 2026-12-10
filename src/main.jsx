@@ -5,7 +5,7 @@ import EncuestaPublica from './components/EncuestaPublica.jsx';
 import ReporteCasa from './components/ReporteCasa.jsx';
 import ReportesSolo from './components/ReportesSolo.jsx';
 import { leerConexion } from './lib/ninos.js';
-import { leerLinkReporte, modoGuardado } from './lib/reportes.js';
+import { leerAppReporte, leerLinkReporte, modoGuardado, prepararIcono } from './lib/reportes.js';
 import './styles.css';
 
 class Protector extends Component {
@@ -38,8 +38,11 @@ class Protector extends Component {
 
 function pantalla() {
   if (/^#encuesta=/.test(location.hash)) return <EncuestaPublica />;
-  const link = leerLinkReporte(location.hash);
-  if (link) return link.rol === 'casas' ? <ReporteCasa urlLink={link.url} /> : <ReportesSolo urlLink={link.url} />;
+  const link = leerLinkReporte(location.hash) || leerAppReporte(location.search);
+  if (link) {
+    prepararIcono(link.rol, link.url);
+    return link.rol === 'casas' ? <ReporteCasa urlLink={link.url} /> : <ReportesSolo urlLink={link.url} />;
+  }
   const modo = modoGuardado();
   if (modo && !location.hash.replace('#', '') && !leerConexion().token) return modo === 'casas' ? <ReporteCasa /> : <ReportesSolo />;
   return <App />;
