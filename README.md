@@ -96,7 +96,7 @@ Para cambiar la clave, edita la propiedad `CLAVE` (paso 5). No hay que volver a 
 **Reportes de los niños: links y claves.** En la pestaña **Reportes → Links y claves** se ponen dos claves más, que se guardan en las propiedades `CLAVE_CASAS` y `CLAVE_REPORTES` del Apps Script:
 - **Link de las casas** (`#reporte-casa`): solo abre el formulario del reporte diario. Con su clave solo se pueden guardar reportes de hoy (y de ayer hasta las 9:00); no se pueden ver reportes viejos ni nada más de la app.
 - **Link de reportes** (`#reportes-ninos`): para la jefa y los psicólogos. Con su clave solo se pueden leer los reportes; no ven horario, personal, encuestas ni lo demás.
-Google revisa qué puede hacer cada clave, no solo la pantalla. Al cambiar una de estas claves, se cierran las sesiones de esa clave y la clave de la oficina no se toca. Los reportes quedan en la pestaña **Reportes diarios** de la hoja, una fila por niño y día.
+Google revisa qué puede hacer cada clave, no solo la pantalla. Al cambiar una de estas claves, se cierran las sesiones de esa clave y la clave de la oficina no se toca. Los reportes quedan en la pestaña **Reportes diarios** de la hoja, una fila por niño y día. Solo quien entra con la clave de la oficina (la app completa) puede **borrar un reporte** (desde la versión 14 del código de Google): en la ventana del reporte o en Por niño, **Borrar este reporte** y confirmar. Los psicólogos y las casas no ven ese botón y Google no se lo permite.
 
 La dirección `/exec` sola no muestra nada: sin la clave correcta no devuelve datos, y después de varios intentos fallidos se bloquea 15 minutos. Comparte la hoja de Google solo con quien la necesite, porque quien tenga acceso a la hoja ve los datos directamente.
 

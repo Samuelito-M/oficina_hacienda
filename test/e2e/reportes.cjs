@@ -75,6 +75,18 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   await p.screenshot({ path: path.join(SALIDA, 'rp-modal.png') });
   await p.keyboard.press('Escape');
   ok(!(await p.$('.rp-modal')), 'Esc cierra la ventana');
+  await p.click('.rp-card[data-casa="Casa 1"] .rp-chip >> nth=1');
+  await p.waitForSelector('.rp-modal [data-borrar-rep]');
+  const antesB = S.sheets['Reportes diarios'].rows.length;
+  await p.click('.rp-modal [data-borrar-rep]');
+  await p.waitForSelector('.rp-modal .rp-borrar-seguro');
+  ok(S.sheets['Reportes diarios'].rows.length === antesB, 'pide confirmar antes de borrar');
+  await p.click('.rp-modal .rp-borrar-si');
+  await p.waitForSelector('.rp-modal .rp-rep:not(:has([data-borrar-rep]))');
+  ok(S.sheets['Reportes diarios'].rows.length === antesB - 1, 'la oficina borró el reporte de la hoja');
+  ok(/Nadie llenó|Todavía no tiene/.test(await p.textContent('.rp-modal')), 'la ventana ya no muestra el reporte');
+  await p.keyboard.press('Escape');
+  ok((await p.textContent('.rp-card[data-casa="Casa 1"] .rp-card-cab b')).trim() === '1 de 3', 'el conteo bajó a 1 de 3');
 
   await p.click('#rp-tab-nino');
   await p.selectOption('#rp-nino', kids['Mateo R.']);
@@ -207,6 +219,10 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   await q.click('form.lock button.dl');
   await q.waitForSelector('.rp-card[data-casa="Casa 1"]');
   ok(!(await q.$('#tab-inicio')) && !(await q.$('.rp-claves')), 'psicólogos: sin menú y sin links ni claves');
+  await q.click('.rp-card[data-casa="Casa 1"] .rp-chip >> nth=0');
+  await q.waitForSelector('.rp-modal');
+  ok(!(await q.$('[data-borrar-rep]')), 'psicólogos no ven el botón de borrar');
+  await q.keyboard.press('Escape');
   ok(/2 de 3/.test(await q.textContent('.rp-card[data-casa="Casa 1"] .rp-card-cab b')), 'ven lo que acaba de llenar la casa');
   await q.screenshot({ path: path.join(SALIDA, 'rp-psico.png'), fullPage: true });
   S.call({ accion: 'guardarClaveReporte', token: T, rol: 'reportes', clave: 'PSI2' });

@@ -1,4 +1,4 @@
-const VERSION = 13;
+const VERSION = 14;
 const HOJA = 'Ninos';
 const HOJA_FOTOS = 'Fotos';
 const HOJA_CASAS = 'Casas';
@@ -98,6 +98,7 @@ function atender(datos) {
   if (accion === 'albumBorrar') return conCandado(() => conDrive(() => ({ ok: borrarDelAlbum(String(datos.id || '')) })));
   if (accion === 'caras') return { ok: true, caras: leerCaras() };
   if (accion === 'guardarCaras') return conCandado(() => ({ ok: true, guardadas: guardarCaras(datos.nuevas) }));
+  if (accion === 'borrarReporte') return conCandado(function () { return { ok: true, borrado: borrarReporte(String(datos.fecha || ''), String(datos.nino || '')) }; });
   if (accion === 'clavesReportes') return { ok: true, version: VERSION, claves: estadoClaves() };
   if (accion === 'guardarClaveReporte') return conCandado(function () { return { ok: true, claves: guardarClaveRol(String(datos.rol || ''), String(datos.clave || '')) }; });
   if (accion === 'guardarCasa') return conCandado(() => ({ ok: true, casa: guardarCasa(datos.casa || {}) }));
@@ -210,6 +211,7 @@ const ERRORES_REPORTE = {
   'reporte-negativo': 'Escribe el punto negativo del día.',
   'reporte-ficha': 'Escoge el tipo de ficha.',
   'reporte-casa': 'Escoge la casa.',
+  'reporte-borrar': 'Ese reporte ya no existe. Toca Actualizar.',
   'clave-rol': 'Esa clave no existe.',
   'clave-corta': 'La clave debe tener al menos 4 letras o números.',
   'clave-larga': 'La clave es demasiado larga.',
@@ -1510,6 +1512,23 @@ function guardarReporte(d, rol) {
   const valores = aFila(o, m, COLUMNAS_REPORTES, m.__ancho);
   h.getRange(fila, 1, 1, valores.length).setNumberFormat('@').setValues([valores]);
   return aReporte(o);
+}
+
+function borrarReporte(fecha, nino) {
+  if (!esDia(fecha) || !nino) throw new Error('reporte-borrar');
+  const h = hojaReportes();
+  const m = mapa(h, COLUMNAS_REPORTES);
+  const n = h.getLastRow() - 1;
+  if (n < 1) throw new Error('reporte-borrar');
+  const fechas = h.getRange(2, m.fecha + 1, n, 1).getDisplayValues();
+  const ninos = h.getRange(2, m.nino + 1, n, 1).getDisplayValues();
+  for (let i = n - 1; i >= 0; i--) {
+    if (fechas[i][0] === fecha && ninos[i][0] === nino) {
+      h.deleteRow(i + 2);
+      return true;
+    }
+  }
+  throw new Error('reporte-borrar');
 }
 
 function reportesVer(desde, hasta) {

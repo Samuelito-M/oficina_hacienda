@@ -157,7 +157,7 @@ export default function ReportesOficina({ avisar }) {
             )}
             <p className="hint">Cada link pide su propia clave la primera vez. Si alguien deja de trabajar, cambia la clave y dale la nueva solo a los que siguen.</p>
           </details>
-          {version >= 13 && <Reportes url={con.url} token={con.token} onSinSesion={sinSesion} />}
+          {version >= 13 && <Reportes url={con.url} token={con.token} onSinSesion={sinSesion} puedeBorrar={version >= 14} avisar={avisar} />}
         </>
       )}
     </section>

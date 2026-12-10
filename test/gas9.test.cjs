@@ -14,7 +14,7 @@ S.setNow(Date.UTC(2026, 11, 9, 13, 0));
 const of = S.call({ accion: 'entrar', clave: 'K' });
 ok(of.ok && of.token.split('.').length === 2 && of.rol === 'oficina', 'la clave de oficina sigue dando el mismo tipo de sesión');
 const T = of.token;
-ok(S.call({ accion: 'clavesReportes', token: T }).version === 13, 'versión 13');
+ok(S.call({ accion: 'clavesReportes', token: T }).version === 14, 'versión 14');
 
 let r = S.call({ accion: 'entrar', clave: 'CASA1', para: 'casas' });
 ok(!r.ok && r.error === 'sin-clave', 'sin clave de casas todavía');
@@ -115,6 +115,14 @@ ver = S.call({ accion: 'reportesVer', token: tr.token, desde: '2020-01-01', hast
 ok(ver.hasta === '2026-12-09' && ver.desde >= '2025-11-01', 'rango limitado');
 ok(S.call({ accion: 'reportesVer', token: T }).rol === 'oficina', 'oficina también ve reportes');
 
+const filasAntes = S.sheets['Reportes diarios'].rows.length;
+ok(S.call({ accion: 'borrarReporte', token: tr.token, fecha: '2026-12-09', nino: ana.id }).error === 'sesion', 'psicólogos no pueden borrar');
+ok(S.call({ accion: 'borrarReporte', token: tc.token, fecha: '2026-12-09', nino: ana.id }).error === 'sesion', 'las casas no pueden borrar');
+ok(S.sheets['Reportes diarios'].rows.length === filasAntes, 'no se borró nada');
+ok(S.call({ accion: 'borrarReporte', token: T, fecha: '2026-12-09', nino: ana.id }).borrado === true, 'la oficina borra un reporte');
+ok(S.sheets['Reportes diarios'].rows.length === filasAntes - 1 && !S.sheets['Reportes diarios'].rows.some((x) => x[0] === '2026-12-09' && x[1] === ana.id), 'se quitó la fila de la hoja');
+ok(/ya no existe/.test(S.call({ accion: 'borrarReporte', token: T, fecha: '2026-12-09', nino: ana.id }).error), 'borrar dos veces avisa');
+ok(S.call({ accion: 'reportesVer', token: tr.token }).reportes.length === 3, 'ya no sale en los reportes');
 S.call({ accion: 'guardarClaveReporte', token: T, rol: 'casas', clave: 'CASA2' });
 ok(S.call({ accion: 'reporteInicio', token: tc.token }).error === 'sesion', 'al cambiar la clave de casas, se cierra su sesión');
 ok(S.call({ accion: 'reportesVer', token: tr.token }).ok, 'reportes sigue igual');

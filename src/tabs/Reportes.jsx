@@ -64,8 +64,21 @@ function Chip({ k, r, d, onAbrir }) {
   );
 }
 
-function Tarjeta({ d, r }) {
+function Tarjeta({ d, r, onBorrar }) {
   const c = r.ausente ? null : colorDe(r.puntos);
+  const [seguro, setSeguro] = useState(false);
+  const [borrando, setBorrando] = useState(false);
+  const [error, setError] = useState('');
+  const borrar = async () => {
+    setBorrando(true);
+    setError('');
+    const e = await onBorrar(d, r.nino);
+    if (e) {
+      setError(e);
+      setBorrando(false);
+      setSeguro(false);
+    }
+  };
   return (
     <article className="rp-rep" style={{ borderLeftColor: c ? c.c : 'var(--line)' }}>
       <h4>
@@ -94,6 +107,30 @@ function Tarjeta({ d, r }) {
         </>
       )}
       <p className="hint">Llenó: {r.quien || '—'}</p>
+      {onBorrar && (
+        <div className="rp-borrar rp-no-imp">
+          {!seguro ? (
+            <button type="button" className="rp-borrar-btn" data-borrar-rep={`${d}|${r.nino}`} onClick={() => setSeguro(true)}>
+              Borrar este reporte
+            </button>
+          ) : (
+            <div className="rp-borrar-seguro" role="alert">
+              <span>¿Borrar el reporte de este día? No se puede deshacer.</span>
+              <button type="button" className="mini rp-borrar-si" disabled={borrando} onClick={borrar}>
+                {borrando ? 'Borrando…' : 'Sí, borrar'}
+              </button>
+              <button type="button" className="mini" disabled={borrando} onClick={() => setSeguro(false)}>
+                Cancelar
+              </button>
+            </div>
+          )}
+          {error && (
+            <p className="err-txt" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -175,7 +212,7 @@ function TablaSemanas({ filas, mapa, hoy, onAbrir, ini, fin }) {
   );
 }
 
-export default function Reportes({ url, token, onSinSesion }) {
+export default function Reportes({ url, token, onSinSesion, puedeBorrar = false, avisar = null }) {
   const [base, setBase] = useState(null);
   const [mapa, setMapa] = useState(() => new Map());
   const [cargadoDesde, setCargadoDesde] = useState('');
@@ -213,7 +250,7 @@ export default function Reportes({ url, token, onSinSesion }) {
     setError('');
     try {
       const r = await llamar(url, { accion: 'reportesVer', token, ...(cargadoDesde ? { desde: cargadoDesde } : {}) });
-      setBase({ hoy: r.hoy, abiertos: r.abiertos || [], cierre: r.cierre || 9, ninos: r.ninos || [], casas: r.casas || [] });
+      setBase({ hoy: r.hoy, abiertos: r.abiertos || [], cierre: r.cierre || 9, ninos: r.ninos || [], casas: r.casas || [], rol: r.rol || '' });
       setMapa(guardarEnMapa(new Map(), r.reportes));
       setCargadoDesde(r.desde);
       setDiaHoy((d) => d || r.hoy);
@@ -278,6 +315,35 @@ export default function Reportes({ url, token, onSinSesion }) {
         setCargando(false);
       });
   }, [necesario, cargadoDesde, base]);
+
+  useEffect(() => {
+    if (!modal) return;
+    const tecla = (e) => {
+      if (e.key === 'Escape') cerrarModal();
+    };
+    document.addEventListener('keydown', tecla);
+    return () => document.removeEventListener('keydown', tecla);
+  }, [modal]);
+
+  const borrarRep = async (d, id) => {
+    try {
+      await llamar(url, { accion: 'borrarReporte', token, fecha: d, nino: id });
+      setMapa((m) => {
+        const n = new Map(m);
+        n.delete(clave(d, id));
+        return n;
+      });
+      if (avisar) avisar('Reporte borrado.');
+      return '';
+    } catch (e) {
+      if (e instanceof NinosError && e.codigo === 'sesion') {
+        onSinSesion(e.message);
+        return '';
+      }
+      return e instanceof NinosError ? e.message : 'No se pudo borrar. Revisa el internet.';
+    }
+  };
+  const borrarSi = puedeBorrar && base && base.rol === 'oficina' ? borrarRep : undefined;
 
   const abrir = (d, id) => {
     volverA.current = document.activeElement;
@@ -718,7 +784,7 @@ export default function Reportes({ url, token, onSinSesion }) {
                         Semana del {corto(g.l)} al {corto(sumarDias(g.l, 6))}
                       </h4>
                       {filtro === 'todo' ? (
-                        its.map(([d, r]) => <Tarjeta key={d} d={d} r={r} />)
+                        its.map(([d, r]) => <Tarjeta key={d} d={d} r={r} onBorrar={borrarSi} />)
                       ) : (
                         <ul className="rp-lt">
                           {its.map(([d, r]) => (
@@ -871,7 +937,7 @@ export default function Reportes({ url, token, onSinSesion }) {
       )}
       {cuerpo}
       {modal && (
-        <div className="rp-modal" role="dialog" aria-modal="true" aria-labelledby="rp-modal-t" onClick={(e) => e.target === e.currentTarget && cerrarModal()} onKeyDown={(e) => e.key === 'Escape' && cerrarModal()}>
+        <div className="rp-modal" role="dialog" aria-modal="true" aria-labelledby="rp-modal-t" onClick={(e) => e.target === e.currentTarget && cerrarModal()}>
           <div className="rp-card rp-modal-caja">
             <div className="rp-card-cab">
               <h3 id="rp-modal-t">
@@ -883,7 +949,7 @@ export default function Reportes({ url, token, onSinSesion }) {
               </button>
             </div>
             {m.r ? (
-              <Tarjeta d={modal.d} r={m.r} />
+              <Tarjeta key={`${modal.d}|${modal.id}`} d={modal.d} r={m.r} onBorrar={borrarSi} />
             ) : (
               <article className="rp-rep">
                 <h4>{bonita(modal.d)}</h4>
