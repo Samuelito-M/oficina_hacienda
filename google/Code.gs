@@ -137,17 +137,18 @@ function igualesSeguro(a, b) {
 
 function entrar(clave, para) {
   const cache = CacheService.getScriptCache();
-  const fallos = Number(cache.get('fallos') || 0);
-  if (fallos >= MAX_FALLOS) return { ok: false, error: 'bloqueado', mensaje: `Demasiados intentos. Espera ${MINUTOS_BLOQUEO} minutos y prueba otra vez.` };
   const conRol = para === 'casas' || para === 'reportes';
+  const llave = conRol ? 'fallos-' + para : 'fallos';
+  const fallos = Number(cache.get(llave) || 0);
+  if (fallos >= MAX_FALLOS) return { ok: false, error: 'bloqueado', mensaje: `Demasiados intentos. Espera ${MINUTOS_BLOQUEO} minutos y prueba otra vez.` };
   if (!claveGuardada() && !conRol) return { ok: false, error: 'sin-clave', mensaje: 'Todavía no hay clave configurada en la hoja de Google.' };
   let rol = '';
   ['oficina', 'casas', 'reportes'].forEach(function (r) {
     const c = claveDe(r);
-    if (!rol && c && igualesSeguro(clave, c)) rol = r;
+    if (!rol && c && igualesSeguro(r === 'oficina' ? clave : clave.trim(), c)) rol = r;
   });
   if (!rol) {
-    cache.put('fallos', String(fallos + 1), MINUTOS_BLOQUEO * 60);
+    cache.put(llave, String(fallos + 1), MINUTOS_BLOQUEO * 60);
     if (conRol && !claveDe(para)) return { ok: false, error: 'sin-clave', mensaje: 'La oficina todavía no ha puesto esta clave. Pídela en la oficina.' };
     return { ok: false, error: 'clave', mensaje: 'La clave no es correcta.' };
   }
@@ -1281,7 +1282,8 @@ function sumarDias(fecha, n) {
 }
 
 function esDia(v) {
-  return /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(v || ''));
+  const s = String(v || '');
+  return /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && sumarDias(s, 0) === s;
 }
 
 function diasAbiertos() {

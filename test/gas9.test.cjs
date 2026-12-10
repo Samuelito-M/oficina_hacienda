@@ -115,6 +115,12 @@ ver = S.call({ accion: 'reportesVer', token: tr.token, desde: '2020-01-01', hast
 ok(ver.hasta === '2026-12-09' && ver.desde >= '2025-11-01', 'rango limitado');
 ok(S.call({ accion: 'reportesVer', token: T }).rol === 'oficina', 'oficina también ve reportes');
 
+ok(/se cerró/.test(S.call({ accion: 'reporteGuardar', token: T, fecha: '2026-02-31', nino: beto.id, quien: 'Oficina', reporte: { puntos: 10, positivo: 'Bien' } }).error), 'no acepta fechas que no existen');
+ok(S.call({ accion: 'entrar', clave: ' PSI1 ', para: 'reportes' }).ok, 'acepta la clave con espacios de más');
+for (let i = 0; i < 8; i++) S.call({ accion: 'entrar', clave: 'mala' + i, para: 'casas' });
+ok(S.call({ accion: 'entrar', clave: 'otra', para: 'casas' }).error === 'bloqueado', 'muchos intentos malos en el link de casas lo bloquean');
+ok(S.call({ accion: 'entrar', clave: 'K' }).ok, 'pero la oficina sigue entrando');
+ok(S.call({ accion: 'entrar', clave: 'PSI1', para: 'reportes' }).ok, 'y los psicólogos también');
 const filasAntes = S.sheets['Reportes diarios'].rows.length;
 ok(S.call({ accion: 'borrarReporte', token: tr.token, fecha: '2026-12-09', nino: ana.id }).error === 'sesion', 'psicólogos no pueden borrar');
 ok(S.call({ accion: 'borrarReporte', token: tc.token, fecha: '2026-12-09', nino: ana.id }).error === 'sesion', 'las casas no pueden borrar');
