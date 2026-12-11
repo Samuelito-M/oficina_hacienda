@@ -1207,3 +1207,4 @@ body[data-tab="reportes"]{--accent:var(--c-rep);--accent-ink:var(--c-rep-ink);--
 .rp-quitar:hover{color:var(--bad)}
 @media (max-width:600px){.rp-fijo{grid-template-columns:minmax(0,1fr)}}
 .rc-horas{align-items:end}
+.rp-rep-turno{font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent-ink)}

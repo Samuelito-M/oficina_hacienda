@@ -174,7 +174,25 @@ export function paraEnviar(r) {
 }
 
 export function borradorDe(r) {
-  if (!r) return { puntos: null, porque: '', positivo: '', negativo: '', observacion: '', ficha: '', tieneFicha: false, ausente: false, motivo: '', otroMotivo: '', motivoRojo: '', salio: false, salidaMotivo: '', salidaOtro: '', salidaDesde: '', salidaHasta: '' };
+  if (!r)
+    return {
+      puntos: null,
+      porque: '',
+      positivo: '',
+      negativo: '',
+      observacion: '',
+      ficha: '',
+      tieneFicha: false,
+      ausente: false,
+      motivo: '',
+      otroMotivo: '',
+      motivoRojo: '',
+      salio: false,
+      salidaMotivo: '',
+      salidaOtro: '',
+      salidaDesde: '',
+      salidaHasta: ''
+    };
   if (r.ausente) {
     const m = String(r.motivo || '');
     const conocido = MOTIVOS.includes(m);
@@ -323,7 +341,21 @@ export function modoGuardado() {
 export function filasExcel(lista, nombreDe) {
   return lista.map(([d, r]) => {
     const c = r.ausente ? null : colorDe(r.puntos);
-    return [d, nombreDe(r), r.casa || '', r.ausente ? '' : r.puntos, c ? c.n : 'No estuvo', r.ausente ? r.motivo || '' : r.porque || '', r.positivo || '', r.negativo || '', r.observacion || '', r.motivoRojo || '', textoSalida(r.salida), r.ficha || '', r.quien || ''];
+    return [
+      d,
+      nombreDe(r),
+      r.turno === 'manana' ? `${r.casa || ''} · mañana` : r.casa || '',
+      r.ausente ? '' : r.puntos,
+      c ? c.n : 'No estuvo',
+      r.ausente ? r.motivo || '' : r.porque || '',
+      r.positivo || '',
+      r.negativo || '',
+      r.observacion || '',
+      r.motivoRojo || '',
+      textoSalida(r.salida),
+      r.ficha || '',
+      r.quien || ''
+    ];
   });
 }
 

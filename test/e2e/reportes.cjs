@@ -19,7 +19,9 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
     ['Valentina C.', 'Casa 1'],
     ['Joel P.', 'Casa 1'],
     ['Daniela V.', 'Casa 2'],
-    ['Kevin A.', 'Casa 2']
+    ['Kevin A.', 'Casa 2'],
+    ['Ari S.', 'Casa Esther'],
+    ['Zari S.', '']
   ])
     kids[n] = S.call({ accion: 'guardar', token: T, nino: { nombre: n, casa: c } }).nino.id;
   S.call({
@@ -68,6 +70,13 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   await p.waitForSelector('#rp-fijos .rp-fijo[data-casa="Casa 2"] .rp-chip');
   const aj = S.call({ accion: 'reportesAjustes', token: T });
   ok(aj.ajustes.fijos['Casa 2'] && aj.ajustes.fijos['Casa 2'][0] === opcion.v, 'persona fija guardada para Casa 2: ' + opcion.t);
+  await p.waitForSelector('#rp-manana-agregar');
+  await p.selectOption('#rp-manana-agregar', kids['Zari S.']);
+  await p.waitForSelector(`#rp-manana .rp-chip[data-id="${kids['Zari S.']}"]`);
+  await p.selectOption('#rp-manana-agregar', kids['Mateo R.']);
+  await p.waitForSelector(`#rp-manana .rp-chip[data-id="${kids['Mateo R.']}"]`);
+  ok(/sin casa/.test(await p.textContent('#rp-manana')) && S.call({ accion: 'reportesAjustes', token: T }).ajustes.manana.length === 2, 'lista del turno de la mañana con una niña sin casa y un niño de Casa 1');
+  await p.screenshot({ path: path.join(SALIDA, 'rp-manana-lista.png') });
   const linkRep = await p.$eval('.rp-llave[data-rol="reportes"] .rp-link', (e) => e.value);
   ok(/\?app=casas&s=PRUEBA$/.test(linkCasas) && /\?app=reportes&s=PRUEBA$/.test(linkRep), 'links con la dirección de Google');
 
@@ -169,7 +178,7 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   await c.fill('#ninos-clave', 'CASA1');
   await c.click('form.lock button.dl');
   await c.waitForSelector('#rc-casas');
-  ok((await c.$$eval('#rc-casas .enc-op', (l) => l.map((x) => x.textContent))).join() === 'Casa 1,Casa 2', 'casas con niños');
+  ok((await c.$$eval('#rc-casas .enc-op', (l) => l.map((x) => x.textContent))).join() === 'Casa 1,Casa 2,Casa Esther', 'casas con niños');
   ok(!!(await c.$('#rc-dia-1')), 'antes de las 9 se puede escoger ayer');
   await c.click('#rc-ver');
   ok(/Escoge tu casa/.test(await c.textContent('.enc-falta')), 'pide la casa');
@@ -249,6 +258,37 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   ok(op2.includes(opcion.t.replace(/ \(.*\)$/, '')), 'la persona fija sale en Casa 2: ' + op2.join(', '));
   await c.click('#rc-casas .enc-op >> text=Casa 1');
   await c.screenshot({ path: path.join(SALIDA, 'rc-lista.png'), fullPage: true });
+  await c.goto(archivoApp + '#reporte-casa&s=PRUEBA');
+  await c.waitForSelector('#rc-casas');
+  await c.click('#rc-casas .enc-op >> text=Casa Esther');
+  await c.waitForSelector('#rc-turnos');
+  ok(!!(await c.$('#rc-turno-manana')) && !(await c.$('#rc-turnos-otra')), 'Casa Esther pregunta el turno');
+  await c.click('#rc-turno-manana');
+  ok(!(await c.$('#rc-dia-1')), 'en la mañana no se escoge ayer');
+  await c.selectOption('#rc-quien', { index: 1 }).catch(async () => {
+    await c.selectOption('#rc-quien', '__otra__');
+    await c.fill('#rc-otro', 'Susana');
+  });
+  if ((await c.inputValue('#rc-quien')) === '__otra__') await c.fill('#rc-otro', 'Susana');
+  await c.click('#rc-ver');
+  await c.waitForSelector('#rc-hechos');
+  ok(/Casa Esther · mañana/.test(await c.textContent('.enc-tarjeta h1')) && /0 de 2/.test(await c.textContent('#rc-hechos')), 'turno de la mañana con sus 2 niños');
+  await c.click(`.rc-kid[data-id="${kids['Zari S.']}"]`);
+  await c.click('#rc-puntos .rc-num >> text=/^9$/');
+  await c.fill('#rc-porque', 'Lloró');
+  await c.fill('#rc-positivo', 'Comió todo');
+  await c.fill('#rc-negativo', 'No durmió siesta');
+  await c.click('#rc-guardar');
+  await c.waitForSelector('#rc-hechos');
+  ok(/1 de 2/.test(await c.textContent('#rc-hechos')), 'guardó el reporte de la mañana');
+  const fm = S.sheets['Reportes diarios'].rows;
+  const encM = fm[0];
+  const filaM = fm.find((x) => x[encM.indexOf('nino')] === kids['Zari S.']);
+  ok(filaM && filaM[encM.indexOf('turno')] === 'manana' && filaM[encM.indexOf('casa')] === 'Casa Esther', 'en la hoja queda como turno de la mañana');
+  await c.click('#rc-semana-2');
+  await c.waitForSelector('#rc-tabla');
+  ok((await c.$$eval('#rc-tabla tbody tr', (l) => l.length)) === 2, 'semana del turno de la mañana');
+  await c.click('#rc-semana-volver');
   await c.goto(archivoApp + '?app=casas&s=PRUEBA');
   await c.waitForSelector('#rc-casas, #rc-ninos', { timeout: 10000 });
   ok(!(await c.$('#tab-inicio')), 'abrir desde el ícono (?app=casas) muestra solo el formulario');
@@ -292,6 +332,19 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   ok(!(await q.$('[data-borrar-rep]')), 'psicólogos no ven el botón de borrar');
   await q.keyboard.press('Escape');
   ok(/3 de 3/.test(await q.textContent('.rp-card[data-casa="Casa 1"] .rp-card-cab b')), 'ven lo que acaba de llenar la casa');
+  ok(/1 de 2/.test(await q.textContent('.rp-card[data-casa="Casa Esther · mañana"] .rp-card-cab b')), 'Hoy: Casa Esther · mañana aparte');
+  await q.click('#rp-tab-nino');
+  await q.selectOption('#rp-nino', kids['Mateo R.']);
+  await q.waitForSelector('#rp-t-manana');
+  await q.click('#rp-t-manana');
+  ok(/Casa Esther · mañana/.test(await q.textContent('.rp-dos h3')), 'Por niño: se puede ver la mañana de Mateo aparte');
+  await q.selectOption('#rp-nino', kids['Zari S.']);
+  ok(!(await q.$('#rp-t-dia')) && /Comió todo/.test(await q.textContent('#rp-lista')), 'Zari solo tiene reportes de la mañana');
+  await q.click('#rp-tab-casa');
+  await q.click('.chip[data-casa="Casa Esther · mañana"]');
+  await q.waitForSelector('.rp-wk');
+  ok((await q.$$eval('.rp-wk tbody tr', (l) => l.length)) === 2, 'Por casa: tabla de Casa Esther · mañana');
+  await q.click('#rp-tab-hoy');
   await q.click('#rp-tab-avisos');
   ok(/En rojo: Se peleó fuerte/.test(await q.textContent('#rp-avisos')), 'aviso del rojo con su motivo');
   await q.click('#rp-tab-hoy');

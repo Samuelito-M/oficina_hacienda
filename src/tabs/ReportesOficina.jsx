@@ -87,14 +87,14 @@ function Llave({ rol, puesta, url, token, onClaves, avisar, onSesion }) {
   );
 }
 
-function Fijos({ url, token, personal, avisar, onSesion }) {
+function Fijos({ url, token, personal, avisar, onSesion, version }) {
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
   useEffect(() => {
     llamar(url, { accion: 'reportesAjustes', token })
-      .then((r) => setDatos({ fijos: (r.ajustes && r.ajustes.fijos) || {}, casas: r.casas || [] }))
+      .then((r) => setDatos({ fijos: (r.ajustes && r.ajustes.fijos) || {}, manana: (r.ajustes && r.ajustes.manana) || [], casas: r.casas || [], ninos: r.ninos || [], casaManana: r.casaManana || 'Casa Esther' }))
       .catch((e) => {
         if (e instanceof NinosError && e.codigo === 'sesion') onSesion(e.message);
         else setError(e instanceof NinosError ? e.message : 'No se pudo cargar.');
@@ -107,13 +107,13 @@ function Fijos({ url, token, personal, avisar, onSesion }) {
   const nombre = (id) => (personal.find((p) => p.id === id) || {}).nombre || id;
   const todos = [...personal].filter((p) => p && p.id && p.nombre).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
-  const guardar = async (fijos) => {
+  const guardar = async (fijos, manana) => {
     setOcupado(true);
     setError('');
     try {
-      const r = await llamar(url, { accion: 'guardarReportesAjustes', token, ajustes: { fijos } });
-      setDatos((d) => ({ ...d, fijos: r.ajustes.fijos }));
-      avisar('Guardado. Ya sale en el formulario de esa casa.');
+      const r = await llamar(url, { accion: 'guardarReportesAjustes', token, ajustes: { fijos, ...(manana ? { manana } : {}) } });
+      setDatos((d) => ({ ...d, fijos: r.ajustes.fijos, manana: r.ajustes.manana || d.manana }));
+      avisar(manana ? 'Guardado. Ya sale en el turno de la mañana.' : 'Guardado. Ya sale en el formulario de esa casa.');
     } catch (e) {
       if (e instanceof NinosError && e.codigo === 'sesion') return onSesion(e.message);
       setError(e instanceof NinosError ? e.message : 'No se pudo guardar.');
@@ -122,48 +122,93 @@ function Fijos({ url, token, personal, avisar, onSesion }) {
     }
   };
 
+  const nino = (id) => datos.ninos.find((n) => n.id === id);
+  const ninosOrden = [...datos.ninos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+
   return (
-    <article className="rp-card rp-fijos" id="rp-fijos">
-      <h3>Quién sale siempre en cada casa</h3>
-      <p className="hint">En el formulario de las casas, en “¿Quién eres?”, siempre salen los padres de casa y los auxiliares del horario de ese día. Aquí agregas a otras personas que deben salir siempre en una casa, aunque no estén en el horario.</p>
-      <div className="rp-fijos-lista">
-        {datos.casas.map((c) => {
-          const ids = datos.fijos[c] || [];
-          return (
-            <div className="rp-fijo" key={c} data-casa={c}>
-              <b>{c}</b>
-              <div className="rp-chips">
-                {ids.map((id) => (
-                  <span key={id} className="rp-chip fuera">
-                    {nombre(id)}
-                    <button type="button" className="rp-quitar" aria-label={`Quitar a ${nombre(id)} de ${c}`} disabled={ocupado} onClick={() => guardar({ ...datos.fijos, [c]: ids.filter((x) => x !== id) })}>
-                      ×
-                    </button>
-                  </span>
+    <>
+      {version >= 18 && (
+        <article className="rp-card rp-fijos" id="rp-manana">
+          <h3>Niños del turno de la mañana ({datos.casaManana})</h3>
+          <p className="hint">Estos niños salen en {datos.casaManana}, en “Turno de la mañana”. Pueden ser de cualquier casa o no tener casa. Su reporte de la mañana va aparte del reporte del día y se llena hasta las 4:00 de la tarde.</p>
+          <div className="rp-chips">
+            {datos.manana.map((id) => {
+              const n = nino(id);
+              const nombreN = n ? n.nombre : 'Niño que ya no está en la lista';
+              return (
+                <span key={id} className="rp-chip fuera" data-id={id}>
+                  {nombreN}
+                  {n && n.casa ? <span className="hint">&nbsp;· {n.casa}</span> : n ? <span className="hint">&nbsp;· sin casa</span> : null}
+                  <button
+                    type="button"
+                    className="rp-quitar"
+                    aria-label={`Quitar a ${nombreN} del turno de la mañana`}
+                    disabled={ocupado}
+                    onClick={() =>
+                      guardar(
+                        datos.fijos,
+                        datos.manana.filter((x) => x !== id)
+                      )
+                    }
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+            <select className="rp-sel" id="rp-manana-agregar" value="" disabled={ocupado} aria-label="Agregar un niño al turno de la mañana" onChange={(e) => e.target.value && guardar(datos.fijos, [...datos.manana, e.target.value])}>
+              <option value="">+ Agregar niño…</option>
+              {ninosOrden
+                .filter((n) => !datos.manana.includes(n.id))
+                .map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.nombre}
+                    {n.casa ? ` (${n.casa})` : ' (sin casa)'}
+                  </option>
                 ))}
-                <select
-                  className="rp-sel"
-                  value=""
-                  disabled={ocupado}
-                  aria-label={`Agregar a alguien fijo en ${c}`}
-                  onChange={(e) => e.target.value && guardar({ ...datos.fijos, [c]: [...ids, e.target.value] })}
-                >
-                  <option value="">+ Agregar persona…</option>
-                  {todos
-                    .filter((p) => !ids.includes(p.id))
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nombre}
-                        {p.area ? ` (${p.area})` : ''}
-                      </option>
-                    ))}
-                </select>
+            </select>
+          </div>
+          {!datos.manana.length && <p className="hint">Mientras la lista esté vacía, no sale el turno de la mañana.</p>}
+        </article>
+      )}
+      <article className="rp-card rp-fijos" id="rp-fijos">
+        <h3>Quién sale siempre en cada casa</h3>
+        <p className="hint">
+          En el formulario de las casas, en “¿Quién eres?”, siempre salen los padres de casa y los auxiliares del horario de ese día. Aquí agregas a otras personas que deben salir siempre en una casa, aunque no estén en el horario.
+        </p>
+        <div className="rp-fijos-lista">
+          {datos.casas.map((c) => {
+            const ids = datos.fijos[c] || [];
+            return (
+              <div className="rp-fijo" key={c} data-casa={c}>
+                <b>{c}</b>
+                <div className="rp-chips">
+                  {ids.map((id) => (
+                    <span key={id} className="rp-chip fuera">
+                      {nombre(id)}
+                      <button type="button" className="rp-quitar" aria-label={`Quitar a ${nombre(id)} de ${c}`} disabled={ocupado} onClick={() => guardar({ ...datos.fijos, [c]: ids.filter((x) => x !== id) })}>
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  <select className="rp-sel" value="" disabled={ocupado} aria-label={`Agregar a alguien fijo en ${c}`} onChange={(e) => e.target.value && guardar({ ...datos.fijos, [c]: [...ids, e.target.value] })}>
+                    <option value="">+ Agregar persona…</option>
+                    {todos
+                      .filter((p) => !ids.includes(p.id))
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nombre}
+                          {p.area ? ` (${p.area})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
-    </article>
+            );
+          })}
+        </div>
+      </article>
+    </>
   );
 }
 
@@ -235,7 +280,7 @@ export default function ReportesOficina({ avisar, personal = [] }) {
                 ))}
               </div>
             )}
-            {version >= 16 && <Fijos url={con.url} token={con.token} personal={personal} avisar={avisar} onSesion={sinSesion} />}
+            {version >= 16 && <Fijos url={con.url} token={con.token} personal={personal} avisar={avisar} onSesion={sinSesion} version={version} />}
             <p className="hint">Cada link pide su propia clave la primera vez. Si alguien deja de trabajar, cambia la clave y dale la nueva solo a los que siguen.</p>
           </details>
           {version >= 13 && <Reportes url={con.url} token={con.token} onSinSesion={sinSesion} puedeBorrar={version >= 14} avisar={avisar} />}

@@ -50,6 +50,7 @@ export default function ReporteCasa({ urlLink = '' }) {
   const [sel, setSel] = useState('');
   const [otro, setOtro] = useState('');
   const [dia, setDia] = useState('');
+  const [turno, setTurno] = useState('');
   const [paso, setPaso] = useState('casa');
   const [reportes, setReportes] = useState(null);
   const [cargandoDia, setCargandoDia] = useState(false);
@@ -99,6 +100,11 @@ export default function ReporteCasa({ urlLink = '' }) {
   }, [aviso]);
 
   const casaInfo = ini ? ini.casas.find((c) => c.casa === yo.casa) : null;
+  const conManana = !!(ini && ini.manana && yo.casa === ini.manana.casa);
+  const enManana = conManana && turno === 'manana';
+  const diaUsado = enManana ? ini.hoy : dia;
+  const titulo = enManana ? `${yo.casa} · mañana` : yo.casa;
+  const listaNinos = enManana ? ini.manana.ninos : casaInfo ? casaInfo.ninos : [];
   const cuidadores = ini && dia && yo.casa ? (ini.cuidadores[dia] && ini.cuidadores[dia][yo.casa]) || [] : [];
   const quienFinal = sel === OTRA ? otro.trim() : sel;
   const lista = cuidadores.join('|');
@@ -118,8 +124,8 @@ export default function ReporteCasa({ urlLink = '' }) {
     setCargandoSem(true);
     setError('');
     try {
-      const r = await llamar(ses.url, { accion: 'reporteSemana', token: ses.token, casa: yo.casa, lunes });
-      setSemana({ casa: yo.casa, lunes, reportes: r.reportes || [], maximo: r.semanas || 8 });
+      const r = await llamar(ses.url, { accion: 'reporteSemana', token: ses.token, casa: yo.casa, lunes, ...(enManana ? { turno: 'manana' } : {}) });
+      setSemana({ casa: yo.casa, turno: enManana ? 'manana' : '', lunes, reportes: r.reportes || [], maximo: r.semanas || 8 });
     } catch (e) {
       if (!sinSesion(e)) setError(e instanceof NinosError ? e.message : 'No se pudo cargar. Revisa el internet.');
     } finally {
@@ -142,11 +148,11 @@ export default function ReporteCasa({ urlLink = '' }) {
     await cargarDia();
   };
 
-  const cargarDia = async (casa = yo.casa, d = dia) => {
+  const cargarDia = async (casa = yo.casa, d = diaUsado) => {
     setCargandoDia(true);
     setError('');
     try {
-      const r = await llamar(ses.url, { accion: 'reporteDia', token: ses.token, casa, fecha: d });
+      const r = await llamar(ses.url, { accion: 'reporteDia', token: ses.token, casa, fecha: d, ...(enManana ? { turno: 'manana' } : {}) });
       const m = {};
       for (const x of r.reportes) m[x.nino] = x;
       setReportes(m);
@@ -162,13 +168,14 @@ export default function ReporteCasa({ urlLink = '' }) {
   const irALista = async () => {
     if (!yo.casa) return setErr('Escoge tu casa.');
     if (!quienFinal) return setErr('Escoge tu nombre.');
+    if (enManana && !ini.manana.abierta) return setErr(`El reporte de la mañana se puede llenar hasta las ${ini.manana.cierre}:00 de la tarde. Escoge el reporte del día.`);
     setErr('');
     const y = { casa: yo.casa, quien: quienFinal };
     guardarYo(y);
     setYo(y);
     setReportes(null);
     setPaso('lista');
-    await cargarDia(yo.casa, dia);
+    await cargarDia(yo.casa, diaUsado);
   };
 
   const abrirNino = (id) => {
@@ -185,9 +192,9 @@ export default function ReporteCasa({ urlLink = '' }) {
     setErr('');
     setGuardando(true);
     try {
-      const r = await llamar(ses.url, { accion: 'reporteGuardar', token: ses.token, fecha: dia, nino: kid, quien: yo.quien, reporte: paraEnviar(b) });
+      const r = await llamar(ses.url, { accion: 'reporteGuardar', token: ses.token, fecha: diaUsado, nino: kid, quien: yo.quien, reporte: paraEnviar(b), ...(enManana ? { turno: 'manana' } : {}) });
       setReportes((m) => ({ ...(m || {}), [kid]: r.reporte }));
-      const n = casaInfo && casaInfo.ninos.find((x) => x.id === kid);
+      const n = listaNinos.find((x) => x.id === kid);
       setAviso(`Guardado el reporte de ${n ? n.nombre : 'el niño'}.`);
       setPaso('lista');
       window.scrollTo({ top: 0 });
@@ -256,9 +263,9 @@ export default function ReporteCasa({ urlLink = '' }) {
     );
   }
 
-  const ninos = casaInfo ? casaInfo.ninos : [];
+  const ninos = listaNinos;
   const hechos = reportes ? ninos.filter((n) => reportes[n.id]).length : 0;
-  const esHoy = dia === ini.hoy;
+  const esHoy = diaUsado === ini.hoy;
 
   return (
     <div className="enc-pub rc">
@@ -295,7 +302,22 @@ export default function ReporteCasa({ urlLink = '' }) {
                 ))}
               </div>
             </fieldset>
-            {ini.dias.length > 1 && (
+            {conManana && (
+              <fieldset className="enc-tarjeta enc-preg">
+                <legend>¿Qué reporte vas a llenar?</legend>
+                <div className="enc-ops" id="rc-turnos">
+                  <button type="button" className="enc-op" id="rc-turno-manana" aria-pressed={turno === 'manana'} onClick={() => setTurno('manana')}>
+                    <span className="enc-radio" aria-hidden="true" />
+                    {ini.manana.abierta ? `Turno de la mañana (hasta las ${ini.manana.cierre}:00)` : `Turno de la mañana (ya se cerró a las ${ini.manana.cierre}:00)`}
+                  </button>
+                  <button type="button" className="enc-op" id="rc-turno-dia" aria-pressed={turno !== 'manana'} onClick={() => setTurno('')}>
+                    <span className="enc-radio" aria-hidden="true" />
+                    Reporte del día (todos los niños de {yo.casa})
+                  </button>
+                </div>
+              </fieldset>
+            )}
+            {ini.dias.length > 1 && !enManana && (
               <fieldset className="enc-tarjeta enc-preg">
                 <legend>¿De qué día es el reporte?</legend>
                 <div className="enc-ops">
@@ -336,7 +358,9 @@ export default function ReporteCasa({ urlLink = '' }) {
                   </label>
                 )}
                 <p className="enc-nota">
-                  {cuidadores.length ? `Salen los padres de casa de ${yo.casa} y los auxiliares que trabajan ${esHoy ? 'hoy' : 'ese día'} según el horario.` : `No hay nadie de ${yo.casa} en el horario ${esHoy ? 'hoy' : 'ese día'}. Escoge “Otra persona” y escribe tu nombre.`}
+                  {cuidadores.length
+                    ? `Salen los padres de casa de ${yo.casa} y los auxiliares que trabajan ${esHoy ? 'hoy' : 'ese día'} según el horario.`
+                    : `No hay nadie de ${yo.casa} en el horario ${esHoy ? 'hoy' : 'ese día'}. Escoge “Otra persona” y escribe tu nombre.`}
                 </p>
               </fieldset>
             )}
@@ -350,7 +374,7 @@ export default function ReporteCasa({ urlLink = '' }) {
             </button>
             {yo.casa && (
               <button type="button" className="enc-btn sec" id="rc-semana" onClick={verSemana}>
-                Ver la semana de {yo.casa}
+                Ver la semana de {titulo}
               </button>
             )}
           </>
@@ -358,7 +382,7 @@ export default function ReporteCasa({ urlLink = '' }) {
 
         {paso === 'semana' && (
           <SemanaCasa
-            casa={yo.casa}
+            casa={titulo}
             ninos={ninos}
             semana={semana}
             hoy={ini.hoy}
@@ -376,9 +400,9 @@ export default function ReporteCasa({ urlLink = '' }) {
         {paso === 'lista' && (
           <>
             <div className="enc-tarjeta">
-              <h1>{yo.casa}</h1>
+              <h1>{titulo}</h1>
               <p className="enc-nota">
-                {bonita(dia)} · {yo.quien}
+                {bonita(diaUsado)} · {yo.quien}
               </p>
               {reportes && (
                 <div className="rc-prog">
@@ -423,12 +447,15 @@ export default function ReporteCasa({ urlLink = '' }) {
                 {!ninos.length && <p className="hint">Esta casa no tiene niños en la lista. Avisa a la oficina.</p>}
               </div>
             )}
-            <p className="enc-nota">Toca un niño para llenar su reporte o corregirlo. {esHoy ? `El de hoy se puede llenar hasta mañana a las ${ini.cierre}:00.` : `El de ayer se cierra hoy a las ${ini.cierre}:00.`}</p>
+            <p className="enc-nota">
+              Toca un niño para llenar su reporte o corregirlo.{' '}
+              {enManana ? `El de la mañana se puede llenar hasta hoy a las ${ini.manana.cierre}:00.` : esHoy ? `El de hoy se puede llenar hasta mañana a las ${ini.cierre}:00.` : `El de ayer se cierra hoy a las ${ini.cierre}:00.`}
+            </p>
             <button type="button" className="enc-btn sec" id="rc-actualizar" disabled={cargandoDia} onClick={actualizarTodo}>
               {cargandoDia ? 'Actualizando…' : 'Actualizar la lista'}
             </button>
             <button type="button" className="enc-btn sec" id="rc-semana-2" onClick={verSemana}>
-              Ver la semana de {yo.casa}
+              Ver la semana de {titulo}
             </button>
           </>
         )}
@@ -436,7 +463,7 @@ export default function ReporteCasa({ urlLink = '' }) {
         {paso === 'nino' && b && (
           <FormNino
             nombre={(ninos.find((n) => n.id === kid) || {}).nombre || ''}
-            dia={dia}
+            dia={diaUsado}
             b={b}
             setB={(f) => {
               setB(f);
@@ -449,7 +476,7 @@ export default function ReporteCasa({ urlLink = '' }) {
               setPaso('lista');
               setErr('');
             }}
-            casa={yo.casa}
+            casa={titulo}
           />
         )}
       </div>
@@ -548,9 +575,7 @@ function FormNino({ nombre, dia, b, setB, err, guardando, onGuardar, onVolver, c
             </label>
           )}
           <label className="enc-tarjeta enc-preg rc-campo">
-            <span className="rc-leg">
-              Punto positivo del día{b.puntos != null && b.puntos < 9 && <span className="enc-opc"> · opcional</span>}
-            </span>
+            <span className="rc-leg">Punto positivo del día{b.puntos != null && b.puntos < 9 && <span className="enc-opc"> · opcional</span>}</span>
             <textarea id="rc-positivo" rows={2} maxLength={600} value={b.positivo} onChange={(e) => cambiar({ positivo: e.target.value })} placeholder="Lo bueno que hizo" />
           </label>
           <label className="enc-tarjeta enc-preg rc-campo">

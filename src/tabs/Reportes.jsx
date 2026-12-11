@@ -75,7 +75,7 @@ function Tarjeta({ d, r, onBorrar }) {
   const borrar = async () => {
     setBorrando(true);
     setError('');
-    const e = await onBorrar(d, r.nino);
+    const e = await onBorrar(d, r.nino, r.turno || '');
     if (e) {
       setError(e);
       setBorrando(false);
@@ -86,6 +86,7 @@ function Tarjeta({ d, r, onBorrar }) {
     <article className="rp-rep" style={{ borderLeftColor: c ? c.c : 'var(--line)' }}>
       <h4>
         <span>{bonita(d)}</span>
+        {r.turno === 'manana' && <span className="rp-rep-turno">Turno mañana</span>}
         <span className="rp-rep-pts">{r.ausente ? `No estuvo · ${r.motivo || ''}` : `${r.puntos} pts · ${c.n}`}</span>
         {r.ficha && <span className="rp-rep-ficha">Ficha {r.ficha.toLowerCase()}</span>}
       </h4>
@@ -228,6 +229,8 @@ function TablaSemanas({ filas, mapa, hoy, onAbrir, ini, fin }) {
 export default function Reportes({ url, token, onSinSesion, puedeBorrar = false, avisar = null }) {
   const [base, setBase] = useState(null);
   const [mapa, setMapa] = useState(() => new Map());
+  const [mapaM, setMapaM] = useState(() => new Map());
+  const [turnoNino, setTurnoNino] = useState('');
   const [cargadoDesde, setCargadoDesde] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
@@ -263,8 +266,27 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
     setError('');
     try {
       const r = await llamar(url, { accion: 'reportesVer', token, ...(cargadoDesde ? { desde: cargadoDesde } : {}) });
-      setBase({ hoy: r.hoy, abiertos: r.abiertos || [], cierre: r.cierre || 9, ninos: r.ninos || [], casas: r.casas || [], rol: r.rol || '' });
-      setMapa(guardarEnMapa(new Map(), r.reportes));
+      setBase({
+        hoy: r.hoy,
+        abiertos: r.abiertos || [],
+        cierre: r.cierre || 9,
+        ninos: r.ninos || [],
+        casas: r.casas || [],
+        rol: r.rol || '',
+        manana: r.manana && Array.isArray(r.manana.ninos) ? r.manana : { casa: 'Casa Esther', cierre: 16, abierta: false, ninos: [] }
+      });
+      setMapa(
+        guardarEnMapa(
+          new Map(),
+          (r.reportes || []).filter((x) => x.turno !== 'manana')
+        )
+      );
+      setMapaM(
+        guardarEnMapa(
+          new Map(),
+          (r.reportes || []).filter((x) => x.turno === 'manana')
+        )
+      );
       setCargadoDesde(r.desde);
       setDiaHoy((d) => d || r.hoy);
       setMes((m) => m || r.hoy.slice(0, 7));
@@ -292,9 +314,11 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
     const m = new Map();
     if (!base) return m;
     for (const n of base.ninos) m.set(n.id, { ...n });
+    for (const n of base.manana.ninos) if (!m.has(n.id)) m.set(n.id, { ...n, casa: n.casa || '', soloManana: true });
     for (const r of mapa.values()) if (!m.has(r.nino)) m.set(r.nino, { id: r.nino, nombre: r.nombre || r.nino, casa: r.casa || '', fuera: true });
+    for (const r of mapaM.values()) if (!m.has(r.nino)) m.set(r.nino, { id: r.nino, nombre: r.nombre || r.nino, casa: '', fuera: true, soloManana: true });
     return m;
-  }, [base, mapa]);
+  }, [base, mapa, mapaM]);
 
   const [ini, fin] = hoy ? rango(periodo, { hoy, semOff, mes, desde: desde < limite ? limite : desde, hasta }) : ['', ''];
   const finV = fin > hoy ? hoy : fin;
@@ -319,7 +343,18 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
     const desdeP = necesario < sumarDias(hastaP, -399) ? sumarDias(hastaP, -399) : necesario;
     llamar(url, { accion: 'reportesVer', token, desde: desdeP, hasta: hastaP })
       .then((r) => {
-        setMapa((m) => guardarEnMapa(m, r.reportes));
+        setMapa((m) =>
+          guardarEnMapa(
+            m,
+            (r.reportes || []).filter((x) => x.turno !== 'manana')
+          )
+        );
+        setMapaM((m) =>
+          guardarEnMapa(
+            m,
+            (r.reportes || []).filter((x) => x.turno === 'manana')
+          )
+        );
         setCargadoDesde(r.desde < cargadoDesde ? r.desde : desdeP);
       })
       .catch(fallo)
@@ -338,10 +373,10 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
     return () => document.removeEventListener('keydown', tecla);
   }, [modal]);
 
-  const borrarRep = async (d, id) => {
+  const borrarRep = async (d, id, turno = '') => {
     try {
-      await llamar(url, { accion: 'borrarReporte', token, fecha: d, nino: id });
-      setMapa((m) => {
+      await llamar(url, { accion: 'borrarReporte', token, fecha: d, nino: id, ...(turno === 'manana' ? { turno } : {}) });
+      (turno === 'manana' ? setMapaM : setMapa)((m) => {
         const n = new Map(m);
         n.delete(clave(d, id));
         return n;
@@ -358,17 +393,18 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
   };
   const borrarSi = puedeBorrar && base && base.rol === 'oficina' ? borrarRep : undefined;
 
-  const abrir = (d, id) => {
+  const abrir = (d, id, turno = '') => {
     volverA.current = document.activeElement;
-    setModal({ d, id });
+    setModal({ d, id, turno });
   };
   const cerrarModal = () => {
     setModal(null);
     if (volverA.current && volverA.current.focus) volverA.current.focus();
   };
-  const verHistoria = (id, d) => {
+  const verHistoria = (id, d, turno = '') => {
     setModal(null);
     setNinoSel(id);
+    setTurnoNino(turno);
     setPeriodo('semana');
     setSemOff(Math.max(0, Math.round(diasEntre(lunesDe(d), lunesDe(hoy)) / 7)));
     setDiaSel(d);
@@ -399,8 +435,17 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
   const casas = base.casas;
   const ninosDeCasa = (c) => [...ninos.values()].filter((n) => !n.fuera && n.casa === c);
   const nombreDe = (id) => (ninos.get(id) || {}).nombre || id;
-  const lista = (id, a, b) => diasDe(mapa, id, a, b > hoy ? hoy : b);
-  const avisosLista = avisos(mapa, base.ninos, hoy, base.abiertos);
+  const mapaDe = (t) => (t === 'manana' ? mapaM : mapa);
+  const lista = (id, a, b, t = '') => diasDe(mapaDe(t), id, a, b > hoy ? hoy : b);
+  const etiquetaManana = `${base.manana.casa} · mañana`;
+  const ninosManana = base.manana.ninos.map((n) => ({ ...(ninos.get(n.id) || n), casa: etiquetaManana }));
+  const diaSemanaHabil = (d) => ![0, 6].includes(parseDia(d).getDay());
+  const avisosLista = [
+    ...avisos(mapa, base.ninos, hoy, base.abiertos),
+    ...avisos(mapaM, ninosManana, hoy, [])
+      .filter((a) => a.tipo !== 'falta' || diaSemanaHabil(a.d))
+      .map((a) => ({ ...a, turno: 'manana', txt: a.tipo === 'falta' ? 'No tiene reporte de la mañana de ayer' : `${a.txt} (mañana)` }))
+  ];
   const nAvisos = avisosLista.filter((a) => a.tipo !== 'falta').length;
 
   const bajarExcel = async (nombre, hojas) => {
@@ -460,9 +505,29 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
   let cuerpo = null;
 
   if (informe) {
-    cuerpo = <Informe inf={informe} mapa={mapa} ninos={ninos} hoy={hoy} lista={lista} nombreDe={nombreDe} onVolver={() => setInforme(null)} onImprimir={imprimir} onExcel={bajarExcel} bajando={bajando} onAbrir={abrir} />;
+    cuerpo = (
+      <Informe
+        inf={informe}
+        mapa={mapaDe(informe.turno)}
+        ninos={ninos}
+        hoy={hoy}
+        lista={(id, a, b) => lista(id, a, b, informe.turno)}
+        nombreDe={nombreDe}
+        onVolver={() => setInforme(null)}
+        onImprimir={imprimir}
+        onExcel={bajarExcel}
+        bajando={bajando}
+        onAbrir={(d, id) => abrir(d, id, informe.turno)}
+      />
+    );
   } else if (vista === 'hoy') {
     const ayer = sumarDias(hoy, -1);
+    const grupos = [];
+    for (const c of casas) {
+      grupos.push({ c, ks: ninosDeCasa(c), m: mapa, turno: '' });
+      if (c === base.manana.casa && ninosManana.length) grupos.push({ c: etiquetaManana, ks: ninosManana, m: mapaM, turno: 'manana' });
+    }
+    if (ninosManana.length && !casas.includes(base.manana.casa)) grupos.push({ c: etiquetaManana, ks: ninosManana, m: mapaM, turno: 'manana' });
     const cierra = diaHoy === hoy ? `Se puede llenar hasta mañana a las ${base.cierre}:00.` : base.abiertos.includes(diaHoy) ? `Se cierra hoy a las ${base.cierre}:00.` : 'Ya se cerró. Lo que falta quedó sin reporte.';
     cuerpo = (
       <>
@@ -484,8 +549,7 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
           </span>
         </div>
         <div className="rp-grid">
-          {casas.map((c) => {
-            const ks = ninosDeCasa(c);
+          {grupos.map(({ c, ks, m: mapa, turno }) => {
             const n = ks.filter((k) => mapa.get(clave(diaHoy, k.id))).length;
             const quien = [
               ...new Set(
@@ -508,10 +572,13 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
                 </div>
                 <div className="rp-chips">
                   {ks.map((k) => (
-                    <Chip key={k.id} k={k} r={mapa.get(clave(diaHoy, k.id))} d={diaHoy} onAbrir={abrir} />
+                    <Chip key={k.id} k={k} r={mapa.get(clave(diaHoy, k.id))} d={diaHoy} onAbrir={(d, id) => abrir(d, id, turno)} />
                   ))}
                 </div>
-                <p className="hint">{quien.length ? `Llenaron: ${quien.join(', ')}` : 'Nadie ha llenado todavía.'}</p>
+                <p className="hint">
+                  {quien.length ? `Llenaron: ${quien.join(', ')}` : 'Nadie ha llenado todavía.'}
+                  {turno === 'manana' && diaHoy === hoy ? ` Se llena hasta las ${base.manana.cierre}:00.` : ''}
+                </p>
               </article>
             );
           })}
@@ -523,6 +590,11 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
     const k = ninos.get(ninoSel) || [...ninos.values()][0];
     if (!k) cuerpo = <p className="hint">Todavía no hay niños en la lista.</p>;
     else {
+      const enMan = base.manana.ninos.some((n) => n.id === k.id) || [...mapaM.values()].some((r) => r.nino === k.id);
+      const soloMan = !!k.soloManana;
+      const tN = soloMan ? 'manana' : enMan ? turnoNino : '';
+      const mapa = mapaDe(tN);
+      const lista = (id, a, b) => diasDe(mapa, id, a, b > hoy ? hoy : b);
       const l = lista(k.id, ini, finV);
       const p = promedio(l);
       const pAnt = promedio(lista(k.id, sumarDias(ini, -largo), sumarDias(ini, -1)));
@@ -570,8 +642,9 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
         d.setMonth(d.getMonth() - i);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       });
-      const grupoCasas = [...casas, ...new Set([...ninos.values()].filter((n) => !n.fuera && !casas.includes(n.casa)).map((n) => n.casa))];
+      const grupoCasas = [...casas, ...new Set([...ninos.values()].filter((n) => !n.fuera && !n.soloManana && n.casa && !casas.includes(n.casa)).map((n) => n.casa))];
       const fuera = [...ninos.values()].filter((n) => n.fuera);
+      const soloManana = [...ninos.values()].filter((n) => n.soloManana && !n.fuera);
       cuerpo = (
         <>
           <div className="rp-fila rp-controles">
@@ -594,6 +667,15 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
                     ))}
                   </optgroup>
                 ))}
+                {soloManana.length > 0 && (
+                  <optgroup label={`Solo ${etiquetaManana}`}>
+                    {soloManana.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.nombre}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
                 {fuera.length > 0 && (
                   <optgroup label="Ya no están en la lista">
                     {fuera.map((x) => (
@@ -605,6 +687,35 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
                 )}
               </select>
             </label>
+            {enMan && !soloMan && (
+              <div className="campo">
+                Reporte
+                <div className="seg" role="group" aria-label="Qué reporte">
+                  <button
+                    type="button"
+                    id="rp-t-dia"
+                    aria-pressed={tN !== 'manana'}
+                    onClick={() => {
+                      setTurnoNino('');
+                      setDiaSel('');
+                    }}
+                  >
+                    Del día
+                  </button>
+                  <button
+                    type="button"
+                    id="rp-t-manana"
+                    aria-pressed={tN === 'manana'}
+                    onClick={() => {
+                      setTurnoNino('manana');
+                      setDiaSel('');
+                    }}
+                  >
+                    De la mañana
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="campo">
               Ver
               <div className="seg" role="group" aria-label="Periodo">
@@ -687,7 +798,7 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
                 </label>
               </>
             )}
-            <button type="button" className="dl ghost" id="rp-informe" onClick={() => setInforme({ tipo: 'nino', id: k.id, ini, fin, periodo })}>
+            <button type="button" className="dl ghost" id="rp-informe" onClick={() => setInforme({ tipo: 'nino', id: k.id, ini, fin, periodo, turno: tN })}>
               {periodo === 'semana' ? 'Informe semanal' : periodo === 'mes' ? 'Informe mensual' : 'Informe de estas fechas'}
             </button>
           </div>
@@ -695,7 +806,7 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
             <div className="rp-col">
               <article className="rp-card">
                 <h3>
-                  {k.nombre} · {k.casa}
+                  {k.nombre} · {tN === 'manana' ? etiquetaManana : k.casa}
                 </h3>
                 <p className="hint">{nombreRango(periodo, ini, fin)}</p>
                 <div className="rp-kpis">
@@ -821,8 +932,18 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
     }
   } else if (vista === 'casa') {
     const finCV = finC > hoy ? hoy : finC;
-    const ids = new Set(ninosDeCasa(casaSel).map((n) => n.id));
-    for (const r of mapa.values()) if (r.casa === casaSel && r.fecha >= iniC && r.fecha <= finCV) ids.add(r.nino);
+    const esMan = casaSel === etiquetaManana;
+    const tC = esMan ? 'manana' : '';
+    const mapa = mapaDe(tC);
+    const lista = (id, a, b) => diasDe(mapa, id, a, b > hoy ? hoy : b);
+    const ids = new Set((esMan ? ninosManana : ninosDeCasa(casaSel)).map((n) => n.id));
+    for (const r of mapa.values()) if ((esMan || r.casa === casaSel) && r.fecha >= iniC && r.fecha <= finCV) ids.add(r.nino);
+    const chipsCasas = [];
+    for (const c of casas) {
+      chipsCasas.push(c);
+      if (c === base.manana.casa && (ninosManana.length || mapaM.size)) chipsCasas.push(etiquetaManana);
+    }
+    if ((ninosManana.length || mapaM.size) && !chipsCasas.includes(etiquetaManana)) chipsCasas.push(etiquetaManana);
     const ks = [...ids].map((id) => ninos.get(id) || { id, nombre: id }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const meses = Array.from({ length: 12 }, (_, i) => {
       const d = parseDia(`${hoy.slice(0, 7)}-01`);
@@ -833,7 +954,7 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
       <>
         <div className="rp-fila rp-controles">
           <div className="rp-chips" role="group" aria-label="Casa">
-            {casas.map((c) => (
+            {chipsCasas.map((c) => (
               <button key={c} type="button" className="chip" data-casa={c} aria-pressed={c === casaSel} onClick={() => setCasaSel(c)}>
                 {c}
               </button>
@@ -865,7 +986,7 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
               ))}
             </select>
           )}
-          <button type="button" className="dl ghost" id="rp-c-informe" onClick={() => setInforme({ tipo: 'casa', casa: casaSel, ids: ks.map((x) => x.id), ini: iniC, fin: finC, periodo: perCasa })}>
+          <button type="button" className="dl ghost" id="rp-c-informe" onClick={() => setInforme({ tipo: 'casa', casa: casaSel, ids: ks.map((x) => x.id), ini: iniC, fin: finC, periodo: perCasa, turno: tC })}>
             Informe de la casa
           </button>
         </div>
@@ -880,7 +1001,7 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
                 id: k.id,
                 titulo: true,
                 cabeza: (
-                  <button type="button" className="rp-lnk" onClick={() => verHistoria(k.id, iniC)}>
+                  <button type="button" className="rp-lnk" onClick={() => verHistoria(k.id, iniC, tC)}>
                     {k.nombre}
                   </button>
                 ),
@@ -888,12 +1009,12 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
               }))}
               mapa={mapa}
               hoy={hoy}
-              onAbrir={abrir}
+              onAbrir={(d, id) => abrir(d, id, tC)}
               ini={iniC}
               fin={finCV}
             />
           ) : (
-            <ResumenNinos ks={ks} lista={(id) => lista(id, iniC, finCV)} onNino={(id) => verHistoria(id, finCV)} />
+            <ResumenNinos ks={ks} lista={(id) => lista(id, iniC, finCV)} onNino={(id) => verHistoria(id, finCV, tC)} />
           )}
           <p className="hint">{perCasa === 'semana' ? '• = recibió ficha de la escuela ese día. Toca un día para ver el reporte, o el nombre para ver toda su historia.' : 'Toca el nombre para ver toda su historia.'}</p>
         </article>
@@ -902,7 +1023,10 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
   } else {
     cuerpo = (
       <>
-        <p className="hint">La app los revisa sola: 3 días seguidos en naranja o rojo, un día en rojo en la última semana (con su motivo), una ficha grave o muy grave en la última semana, un niño que bajó 2 puntos o más frente a la semana anterior, y reportes que faltaron ayer.</p>
+        <p className="hint">
+          La app los revisa sola: 3 días seguidos en naranja o rojo, un día en rojo en la última semana (con su motivo), una ficha grave o muy grave en la última semana, un niño que bajó 2 puntos o más frente a la semana anterior, y reportes que
+          faltaron ayer. Los del turno de la mañana se revisan aparte (los faltantes, solo de lunes a viernes).
+        </p>
         <div className="rp-grid" id="rp-avisos">
           {avisosLista.map((a, i) => (
             <article key={i} className={`rp-card rp-aviso ${a.tipo}`}>
@@ -921,11 +1045,11 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
                 )}
                 <div className="rp-fila">
                   {a.d && (
-                    <button type="button" className="mini" onClick={() => abrir(a.d, a.k.id)}>
+                    <button type="button" className="mini" onClick={() => abrir(a.d, a.k.id, a.turno || '')}>
                       Ver reporte
                     </button>
                   )}
-                  <button type="button" className="mini" onClick={() => verHistoria(a.k.id, a.d || hoy)}>
+                  <button type="button" className="mini" onClick={() => verHistoria(a.k.id, a.d || hoy, a.turno || '')}>
                     Ver niño
                   </button>
                 </div>
@@ -938,7 +1062,7 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
     );
   }
 
-  const m = modal ? { r: mapa.get(clave(modal.d, modal.id)), k: ninos.get(modal.id) || { id: modal.id, nombre: modal.id, casa: '' } } : null;
+  const m = modal ? { r: mapaDe(modal.turno).get(clave(modal.d, modal.id)), k: ninos.get(modal.id) || { id: modal.id, nombre: modal.id, casa: '' }, man: modal.turno === 'manana' } : null;
 
   return (
     <div className="rp">
@@ -955,21 +1079,29 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
             <div className="rp-card-cab">
               <h3 id="rp-modal-t">
                 {m.k.nombre}
-                {m.k.casa ? ` · ${m.k.casa}` : ''}
+                {m.man ? ` · ${etiquetaManana}` : m.k.casa ? ` · ${m.k.casa}` : ''}
               </h3>
               <button type="button" className="mini" id="rp-modal-x" onClick={cerrarModal} autoFocus>
                 Cerrar
               </button>
             </div>
             {m.r ? (
-              <Tarjeta key={`${modal.d}|${modal.id}`} d={modal.d} r={m.r} onBorrar={borrarSi} />
+              <Tarjeta key={`${modal.d}|${modal.id}|${modal.turno}`} d={modal.d} r={m.r} onBorrar={borrarSi} />
             ) : (
               <article className="rp-rep">
                 <h4>{bonita(modal.d)}</h4>
-                <p className="hint">{base.abiertos.includes(modal.d) ? `Todavía no tiene reporte. Se puede llenar hasta ${modal.d === hoy ? 'mañana' : 'hoy'} a las ${base.cierre}:00.` : 'Nadie llenó el reporte de este día.'}</p>
+                <p className="hint">
+                  {m.man
+                    ? modal.d === hoy && base.manana.abierta
+                      ? `Todavía no tiene reporte de la mañana. Se puede llenar hasta hoy a las ${base.manana.cierre}:00.`
+                      : 'Nadie llenó el reporte de la mañana de este día.'
+                    : base.abiertos.includes(modal.d)
+                      ? `Todavía no tiene reporte. Se puede llenar hasta ${modal.d === hoy ? 'mañana' : 'hoy'} a las ${base.cierre}:00.`
+                      : 'Nadie llenó el reporte de este día.'}
+                </p>
               </article>
             )}
-            <button type="button" className="dl ghost" id="rp-modal-historia" onClick={() => verHistoria(modal.id, modal.d)}>
+            <button type="button" className="dl ghost" id="rp-modal-historia" onClick={() => verHistoria(modal.id, modal.d, modal.turno)}>
               Ver toda la historia de {m.k.nombre.split(' ')[0]}
             </button>
           </div>

@@ -1,4 +1,4 @@
-const VERSION = 17;
+const VERSION = 18;
 const HOJA = 'Ninos';
 const HOJA_FOTOS = 'Fotos';
 const HOJA_CASAS = 'Casas';
@@ -26,7 +26,7 @@ const MAX_ENCUESTA = 45000;
 const MAX_ENCUESTAS = 200;
 const MAX_RESPUESTAS = 1000;
 const HOJA_REPORTES = 'Reportes diarios';
-const COLUMNAS_REPORTES = ['fecha', 'nino', 'nombre', 'casa', 'puntos', 'color', 'porque', 'positivo', 'negativo', 'observacion', 'ficha', 'ausente', 'motivo', 'quien', 'guardado', 'motivo_rojo', 'salida_motivo', 'salida_desde', 'salida_hasta'];
+const COLUMNAS_REPORTES = ['fecha', 'nino', 'nombre', 'casa', 'puntos', 'color', 'porque', 'positivo', 'negativo', 'observacion', 'ficha', 'ausente', 'motivo', 'quien', 'guardado', 'motivo_rojo', 'salida_motivo', 'salida_desde', 'salida_hasta', 'turno'];
 const CASAS_REPORTE = ['Casa 1', 'Casa 2', 'Casa 3', 'Casa 4', 'Casa Esther'];
 const FICHAS_REPORTE = ['Muy leve', 'Leve', 'Grave', 'Muy grave'];
 const HORA_CIERRE = 9;
@@ -36,6 +36,9 @@ const MAX_DIAS_REPORTES = 400;
 const FILAS_RECIENTES = 4000;
 const SEMANAS_CASAS = 8;
 const MAX_FIJOS = 10;
+const CASA_MANANA = 'Casa Esther';
+const HORA_CIERRE_MANANA = 16;
+const MAX_MANANA = 30;
 
 function doGet() {
   return ContentService.createTextOutput('Oficina Hacienda: servicio activo.');
@@ -59,8 +62,8 @@ function atender(datos) {
     const rol = rolDe(String(datos.token || ''));
     if (rol !== 'casas' && rol !== 'oficina') return { ok: false, error: 'sesion', mensaje: 'La clave cambió o tu sesión venció. Vuelve a escribir la clave de las casas.' };
     if (accion === 'reporteInicio') return conErrores(function () { return Object.assign({ ok: true, version: VERSION }, reporteInicio()); });
-    if (accion === 'reporteDia') return conErrores(function () { return { ok: true, reportes: reporteDia(String(datos.casa || ''), String(datos.fecha || ''), rol) }; });
-    if (accion === 'reporteSemana') return conErrores(function () { return Object.assign({ ok: true }, reporteSemana(String(datos.casa || ''), String(datos.lunes || ''))); });
+    if (accion === 'reporteDia') return conErrores(function () { return { ok: true, reportes: reporteDia(String(datos.casa || ''), String(datos.fecha || ''), rol, turnoDe(datos.turno)) }; });
+    if (accion === 'reporteSemana') return conErrores(function () { return Object.assign({ ok: true }, reporteSemana(String(datos.casa || ''), String(datos.lunes || ''), turnoDe(datos.turno))); });
     return conCandado(function () { return { ok: true, reporte: guardarReporte(datos, rol) }; });
   }
   if (accion === 'reportesVer') {
@@ -102,8 +105,8 @@ function atender(datos) {
   if (accion === 'albumBorrar') return conCandado(() => conDrive(() => ({ ok: borrarDelAlbum(String(datos.id || '')) })));
   if (accion === 'caras') return { ok: true, caras: leerCaras() };
   if (accion === 'guardarCaras') return conCandado(() => ({ ok: true, guardadas: guardarCaras(datos.nuevas) }));
-  if (accion === 'borrarReporte') return conCandado(function () { return { ok: true, borrado: borrarReporte(String(datos.fecha || ''), String(datos.nino || '')) }; });
-  if (accion === 'reportesAjustes') return { ok: true, version: VERSION, ajustes: ajustesReportes(filasHorarios()), casas: casasDeNinos(ninosParaReporte()) };
+  if (accion === 'borrarReporte') return conCandado(function () { return { ok: true, borrado: borrarReporte(String(datos.fecha || ''), String(datos.nino || ''), turnoDe(datos.turno)) }; });
+  if (accion === 'reportesAjustes') return { ok: true, version: VERSION, ajustes: ajustesReportes(filasHorarios()), casas: casasDeNinos(ninosParaReporte()), casaManana: CASA_MANANA, ninos: ninosTodos() };
   if (accion === 'guardarReportesAjustes') return conCandado(function () { return { ok: true, ajustes: guardarAjustesReportes(datos.ajustes) }; });
   if (accion === 'clavesReportes') return { ok: true, version: VERSION, claves: estadoClaves() };
   if (accion === 'guardarClaveReporte') return conCandado(function () { return { ok: true, claves: guardarClaveRol(String(datos.rol || ''), String(datos.clave || '')) }; });
@@ -221,6 +224,8 @@ const ERRORES_REPORTE = {
   'reporte-rojo': 'Escribe el motivo del rojo: qué pasó y por qué bajó tanto.',
   'reporte-salida': 'Escoge por qué salió de la casa y desde qué hora.',
   'reporte-semana': 'Esa semana no se puede ver.',
+  'reporte-manana': 'El reporte de la mañana se puede llenar hasta las 4:00 de la tarde del mismo día.',
+  'reporte-manana-nino': 'Ese niño no está en la lista del turno de la mañana. Recarga la página.',
   'reporte-ajustes': 'No se pudieron guardar las personas fijas.',
   'reporte-borrar': 'Ese reporte ya no existe. Toca Actualizar.',
   'clave-rol': 'Esa clave no existe.',
@@ -1399,7 +1404,40 @@ function ajustesReportes(filas) {
       if (Array.isArray(d.fijos[c])) fijos[c] = d.fijos[c].map(String).slice(0, MAX_FIJOS);
     });
   }
-  return { fijos: fijos };
+  const manana = Array.isArray(d.manana) ? d.manana.map(String).slice(0, MAX_MANANA) : [];
+  return { fijos: fijos, manana: manana };
+}
+
+function turnoDe(t) {
+  return t === 'manana' ? 'manana' : '';
+}
+
+function ninosTodos() {
+  const h = hoja();
+  const m = mapa(h, COLUMNAS);
+  return filasDe(h, m)
+    .filter(function (f) {
+      return f[m.id];
+    })
+    .map(function (f) {
+      return { id: f[m.id], nombre: f[m.nombre], casa: f[m.casa] || '' };
+    });
+}
+
+function ninosManana(filas) {
+  const ids = ajustesReportes(filas || filasHorarios()).manana;
+  const todos = ninosTodos();
+  return ids
+    .map(function (id) {
+      return todos.filter(function (n) {
+        return n.id === id;
+      })[0];
+    })
+    .filter(Boolean);
+}
+
+function mananaAbierta() {
+  return ahoraEc().hora < HORA_CIERRE_MANANA;
 }
 
 function guardarAjustesReportes(a) {
@@ -1419,8 +1457,24 @@ function guardarAjustesReportes(a) {
       });
       if (casa && unicos.length) fijos[casa] = unicos.slice(0, MAX_FIJOS);
     });
-  guardarDato('reportes', { fijos: fijos });
-  return { fijos: fijos };
+  const antes = ajustesReportes(filasHorarios());
+  let manana = antes.manana;
+  if (Array.isArray(a.manana)) {
+    const existen = {};
+    ninosTodos().forEach(function (n) {
+      existen[n.id] = true;
+    });
+    manana = a.manana
+      .map(function (x) {
+        return texto(x, 60);
+      })
+      .filter(function (x, i, l) {
+        return x && existen[x] && l.indexOf(x) === i;
+      })
+      .slice(0, MAX_MANANA);
+  }
+  guardarDato('reportes', { fijos: fijos, manana: manana });
+  return { fijos: fijos, manana: manana };
 }
 
 function cuidadoresDe(fecha, filas, nombres) {
@@ -1454,11 +1508,22 @@ function reporteInicio() {
   dias.forEach(function (f) {
     cuidadores[f] = cuidadoresDe(f, filas, nombres);
   });
+  const manana = ninosManana(filas);
   return {
     hoy: dias[0],
     dias: dias,
     cierre: HORA_CIERRE,
     cuidadores: cuidadores,
+    manana: manana.length
+      ? {
+          casa: CASA_MANANA,
+          cierre: HORA_CIERRE_MANANA,
+          abierta: mananaAbierta(),
+          ninos: manana.map(function (n) {
+            return { id: n.id, nombre: n.nombre };
+          })
+        }
+      : null,
     casas: casasDeNinos(ninos).map(function (c) {
       return {
         casa: c,
@@ -1480,6 +1545,7 @@ function hojaReportes() {
 
 function aReporte(o) {
   const r = { fecha: o.fecha, nino: o.nino, nombre: o.nombre, casa: o.casa, quien: o.quien, guardado: o.guardado };
+  if (o.turno === 'manana') r.turno = 'manana';
   if (o.ausente === 'si') {
     r.ausente = true;
     r.motivo = o.motivo;
@@ -1515,28 +1581,47 @@ function filasReportes(soloRecientes) {
     .map(aReporte);
 }
 
-function reporteDia(casa, fecha, rol) {
+function reporteDia(casa, fecha, rol, turno) {
+  if (!casa) throw new Error('reporte-casa');
+  if (turno === 'manana') {
+    const f2 = fechaManana(fecha, rol);
+    return filasReportes(rol !== 'oficina').filter(function (r) {
+      return r.fecha === f2 && r.turno === 'manana';
+    });
+  }
   const f = fechaReporte(fecha, rol);
   const ids = {};
   ninosParaReporte().forEach(function (n) {
     if (n.casa === casa) ids[n.id] = true;
   });
-  if (!casa) throw new Error('reporte-casa');
   return filasReportes(rol !== 'oficina').filter(function (r) {
-    return r.fecha === f && (ids[r.nino] || r.casa === casa);
+    return r.fecha === f && r.turno !== 'manana' && (ids[r.nino] || r.casa === casa);
   });
 }
 
+function fechaManana(fecha, rol) {
+  if (!esDia(fecha)) throw new Error('reporte-manana');
+  const hoy = ahoraEc().fecha;
+  if (rol === 'oficina') {
+    if (fecha > hoy) throw new Error('reporte-fecha');
+    return fecha;
+  }
+  if (fecha !== hoy || !mananaAbierta()) throw new Error('reporte-manana');
+  return fecha;
+}
+
 function guardarReporte(d, rol) {
-  const fecha = fechaReporte(String(d.fecha || ''), rol);
-  const nino = ninosParaReporte().filter(function (n) {
+  const turno = turnoDe(d.turno);
+  const fecha = turno === 'manana' ? fechaManana(String(d.fecha || ''), rol) : fechaReporte(String(d.fecha || ''), rol);
+  const nino = (turno === 'manana' ? ninosManana() : ninosParaReporte()).filter(function (n) {
     return n.id === String(d.nino || '');
   })[0];
-  if (!nino) throw new Error('reporte-nino');
+  if (!nino) throw new Error(turno === 'manana' ? 'reporte-manana-nino' : 'reporte-nino');
   const r = d.reporte && typeof d.reporte === 'object' ? d.reporte : {};
   const quien = texto(d.quien, 60);
   if (!quien) throw new Error('reporte-quien');
-  const o = { fecha: fecha, nino: nino.id, nombre: nino.nombre, casa: nino.casa, puntos: '', color: '', porque: '', positivo: '', negativo: '', observacion: '', ficha: '', ausente: '', motivo: '', quien: quien, guardado: new Date().toISOString(), motivo_rojo: '', salida_motivo: '', salida_desde: '', salida_hasta: '' };
+  const o = { fecha: fecha, nino: nino.id, nombre: nino.nombre, casa: nino.casa, puntos: '', color: '', porque: '', positivo: '', negativo: '', observacion: '', ficha: '', ausente: '', motivo: '', quien: quien, guardado: new Date().toISOString(), motivo_rojo: '', salida_motivo: '', salida_desde: '', salida_hasta: '', turno: turno };
+  if (turno === 'manana') o.casa = CASA_MANANA;
   if (r.ausente) {
     o.ausente = 'si';
     o.motivo = texto(r.motivo, 80);
@@ -1575,8 +1660,9 @@ function guardarReporte(d, rol) {
   if (n > 0) {
     const fechas = h.getRange(2, m.fecha + 1, n, 1).getDisplayValues();
     const ninos = h.getRange(2, m.nino + 1, n, 1).getDisplayValues();
+    const turnos = h.getRange(2, m.turno + 1, n, 1).getDisplayValues();
     for (let i = n - 1; i >= 0; i--) {
-      if (fechas[i][0] === o.fecha && ninos[i][0] === o.nino) {
+      if (fechas[i][0] === o.fecha && ninos[i][0] === o.nino && turnoDe(turnos[i][0]) === turno) {
         fila = i + 2;
         break;
       }
@@ -1586,7 +1672,7 @@ function guardarReporte(d, rol) {
   return aReporte(o);
 }
 
-function borrarReporte(fecha, nino) {
+function borrarReporte(fecha, nino, turno) {
   if (!esDia(fecha) || !nino) throw new Error('reporte-borrar');
   const h = hojaReportes();
   const m = mapa(h, COLUMNAS_REPORTES);
@@ -1594,8 +1680,9 @@ function borrarReporte(fecha, nino) {
   if (n < 1) throw new Error('reporte-borrar');
   const fechas = h.getRange(2, m.fecha + 1, n, 1).getDisplayValues();
   const ninos = h.getRange(2, m.nino + 1, n, 1).getDisplayValues();
+  const turnos = h.getRange(2, m.turno + 1, n, 1).getDisplayValues();
   for (let i = n - 1; i >= 0; i--) {
-    if (fechas[i][0] === fecha && ninos[i][0] === nino) {
+    if (fechas[i][0] === fecha && ninos[i][0] === nino && turnoDe(turnos[i][0]) === turno) {
       h.deleteRow(i + 2);
       return true;
     }
@@ -1607,7 +1694,7 @@ function esHora(v) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
 }
 
-function reporteSemana(casa, lunes) {
+function reporteSemana(casa, lunes, turno) {
   if (!casa) throw new Error('reporte-casa');
   const hoy = ahoraEc().fecha;
   if (!esDia(lunes) || new Date(lunes + 'T12:00:00Z').getUTCDay() !== 1 || lunes > hoy || lunes < sumarDias(hoy, -7 * (SEMANAS_CASAS + 1))) throw new Error('reporte-semana');
@@ -1619,7 +1706,9 @@ function reporteSemana(casa, lunes) {
   });
   const reportes = filasReportes(true)
     .filter(function (r) {
-      return r.fecha >= lunes && r.fecha <= fin && (r.casa === casa || (ids[r.nino] && !r.casa));
+      if (r.fecha < lunes || r.fecha > fin) return false;
+      if (turno === 'manana') return r.turno === 'manana';
+      return r.turno !== 'manana' && (r.casa === casa || (ids[r.nino] && !r.casa));
     })
     .map(function (r) {
       const x = { fecha: r.fecha, nino: r.nino, nombre: r.nombre };
@@ -1630,7 +1719,7 @@ function reporteSemana(casa, lunes) {
       }
       return x;
     });
-  return { lunes: lunes, hoy: hoy, semanas: SEMANAS_CASAS, reportes: reportes };
+  return { lunes: lunes, hoy: hoy, semanas: SEMANAS_CASAS, turno: turno, reportes: reportes };
 }
 
 function reportesVer(desde, hasta) {
@@ -1640,6 +1729,7 @@ function reportesVer(desde, hasta) {
   if (d2 > h2) d2 = h2;
   if (d2 < sumarDias(h2, -MAX_DIAS_REPORTES)) d2 = sumarDias(h2, -MAX_DIAS_REPORTES);
   const ninos = ninosParaReporte();
+  const manana = ninosManana();
   return {
     desde: d2,
     hasta: h2,
@@ -1648,6 +1738,7 @@ function reportesVer(desde, hasta) {
     cierre: HORA_CIERRE,
     ninos: ninos,
     casas: casasDeNinos(ninos),
+    manana: { casa: CASA_MANANA, cierre: HORA_CIERRE_MANANA, abierta: mananaAbierta(), ninos: manana },
     reportes: filasReportes(false).filter(function (r) {
       return r.fecha >= d2 && r.fecha <= h2;
     })

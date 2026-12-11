@@ -14,7 +14,7 @@ S.setNow(Date.UTC(2026, 11, 9, 13, 0));
 const of = S.call({ accion: 'entrar', clave: 'K' });
 ok(of.ok && of.token.split('.').length === 2 && of.rol === 'oficina', 'la clave de oficina sigue dando el mismo tipo de sesión');
 const T = of.token;
-ok(S.call({ accion: 'clavesReportes', token: T }).version === 17, 'versión 17');
+ok(S.call({ accion: 'clavesReportes', token: T }).version === 18, 'versión 18');
 
 let r = S.call({ accion: 'entrar', clave: 'CASA1', para: 'casas' });
 ok(!r.ok && r.error === 'sin-clave', 'sin clave de casas todavía');
@@ -142,6 +142,39 @@ for (let i = 0; i < 8; i++) S.call({ accion: 'entrar', clave: 'mala' + i, para: 
 ok(S.call({ accion: 'entrar', clave: 'otra', para: 'casas' }).error === 'bloqueado', 'muchos intentos malos en el link de casas lo bloquean');
 ok(S.call({ accion: 'entrar', clave: 'K' }).ok, 'pero la oficina sigue entrando');
 ok(S.call({ accion: 'entrar', clave: 'PSI1', para: 'reportes' }).ok, 'y los psicólogos también');
+{
+  const zari = S.call({ accion: 'guardar', token: T, nino: { nombre: 'Zari S.' } }).nino;
+  ok(S.call({ accion: 'reporteInicio', token: tc.token }).manana === null, 'sin lista de la mañana no hay turno de la mañana');
+  const aj = S.call({ accion: 'guardarReportesAjustes', token: T, ajustes: { fijos: { 'Casa 1': ['juan'] }, manana: [zari.id, ana.id, 'no-existe', ana.id] } }).ajustes;
+  ok(aj.manana.join() === [zari.id, ana.id].join() && aj.fijos['Casa 1'][0] === 'juan', 'guarda la lista de la mañana (sin repetidos ni niños que no existen)');
+  ok(S.call({ accion: 'guardarReportesAjustes', token: T, ajustes: { fijos: { 'Casa 1': ['juan'] } } }).ajustes.manana.length === 2, 'guardar solo los fijos no borra la lista de la mañana');
+  const rj = S.call({ accion: 'reportesAjustes', token: T });
+  ok(rj.casaManana === 'Casa Esther' && rj.ninos.some((n) => n.id === zari.id && n.casa === ''), 'la oficina puede escoger niños sin casa');
+  S.setNow(Date.UTC(2026, 11, 9, 20, 0));
+  const im = S.call({ accion: 'reporteInicio', token: tc.token }).manana;
+  ok(im && im.abierta && im.ninos.map((n) => n.nombre).join() === 'Zari S.,Ana P.', 'turno de la mañana con sus niños (15:00)');
+  const gm = (o) => S.call(Object.assign({ accion: 'reporteGuardar', token: tc.token, fecha: '2026-12-09', turno: 'manana', quien: 'Susana' }, o));
+  r = gm({ nino: zari.id, reporte: { puntos: 9, positivo: 'Comió bien', negativo: 'Lloró', porque: 'Pegó' } });
+  ok(r.ok && r.reporte.turno === 'manana' && r.reporte.casa === 'Casa Esther', 'guarda el reporte de la mañana de una niña sin casa');
+  ok(gm({ nino: ana.id, reporte: { puntos: 6, positivo: 'a', negativo: 'b', porque: 'c' } }).ok, 'y de una niña de otra casa');
+  ok(/turno de la mañana/.test(gm({ nino: beto.id, reporte: { puntos: 10, positivo: 'a' } }).error), 'un niño que no está en la lista de la mañana no');
+  const dAna = S.call({ accion: 'reporteDia', token: tc.token, casa: 'Casa 1', fecha: '2026-12-09' }).reportes.find((x) => x.nino === ana.id);
+  ok(dAna && !dAna.turno && dAna.puntos === 7, 'el reporte del día de Ana sigue aparte');
+  const dm = S.call({ accion: 'reporteDia', token: tc.token, casa: 'Casa Esther', fecha: '2026-12-09', turno: 'manana' }).reportes;
+  ok(dm.length === 2 && dm.every((x) => x.turno === 'manana'), 'lista del día del turno de la mañana');
+  ok(S.call({ accion: 'reporteSemana', token: tc.token, casa: 'Casa Esther', lunes: '2026-12-07', turno: 'manana' }).reportes.length === 2, 'semana del turno de la mañana');
+  ok(!S.call({ accion: 'reporteSemana', token: tc.token, casa: 'Casa 1', lunes: '2026-12-07' }).reportes.some((x) => x.puntos === 6 && x.nino === ana.id), 'la semana de la casa no mezcla la mañana');
+  S.setNow(Date.UTC(2026, 11, 9, 21, 5));
+  ok(/4:00 de la tarde/.test(gm({ nino: zari.id, reporte: { puntos: 9, positivo: 'x' } }).error), 'después de las 4 de la tarde ya no se llena la mañana');
+  ok(S.call({ accion: 'reporteInicio', token: tc.token }).manana.abierta === false, 'avisa que la mañana ya cerró');
+  ok(S.call({ accion: 'reporteGuardar', token: T, fecha: '2026-12-09', turno: 'manana', nino: zari.id, quien: 'Oficina', reporte: { puntos: 10, positivo: 'Corrigió la oficina' } }).ok, 'la oficina sí puede corregir la mañana');
+  const vm = S.call({ accion: 'reportesVer', token: tr.token });
+  ok(vm.manana.ninos.length === 2 && vm.reportes.filter((x) => x.turno === 'manana').length === 2, 'los psicólogos ven la mañana aparte');
+  ok(S.call({ accion: 'borrarReporte', token: T, fecha: '2026-12-09', nino: ana.id, turno: 'manana' }).borrado, 'borrar la mañana');
+  ok(S.call({ accion: 'reporteDia', token: T, casa: 'Casa 1', fecha: '2026-12-09' }).reportes.some((x) => x.nino === ana.id), 'no borra el reporte del día');
+  S.call({ accion: 'borrarReporte', token: T, fecha: '2026-12-09', nino: zari.id, turno: 'manana' });
+  S.setNow(Date.UTC(2026, 11, 9, 15, 0));
+}
 const filasAntes = S.sheets['Reportes diarios'].rows.length;
 ok(S.call({ accion: 'borrarReporte', token: tr.token, fecha: '2026-12-09', nino: ana.id }).error === 'sesion', 'psicólogos no pueden borrar');
 ok(S.call({ accion: 'borrarReporte', token: tc.token, fecha: '2026-12-09', nino: ana.id }).error === 'sesion', 'las casas no pueden borrar');
