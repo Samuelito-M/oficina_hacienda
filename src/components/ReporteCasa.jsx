@@ -6,7 +6,28 @@ import { generarPdfSemanaCasa } from '../lib/reportesPdf.js';
 import { descargar, MIME, nombreSeguro } from '../lib/archivos.js';
 import Entrar from './Entrar.jsx';
 import { NinosError, llamar } from '../lib/ninos.js';
-import { COLORES, FICHAS, MOTIVOS, bonita, borradorDe, clave, corto, diaSemana, lunesDe, parseDia, promedio, sumarDias, cerrarSesionRol, colorDe, guardarSesionRol, leerSesionRol, paraEnviar, recordarModo, validarReporte } from '../lib/reportes.js';
+import {
+  COLORES,
+  FICHAS,
+  MOTIVOS,
+  SINTOMAS,
+  bonita,
+  borradorDe,
+  clave,
+  corto,
+  diaSemana,
+  lunesDe,
+  parseDia,
+  promedio,
+  sumarDias,
+  cerrarSesionRol,
+  colorDe,
+  guardarSesionRol,
+  leerSesionRol,
+  paraEnviar,
+  recordarModo,
+  validarReporte
+} from '../lib/reportes.js';
 
 const K_YO = 'oficina-hacienda.reporte.yo';
 const OTRA = '__otra__';
@@ -186,13 +207,16 @@ export default function ReporteCasa({ urlLink = '' }) {
     window.scrollTo({ top: 0 });
   };
 
+  const kidInfo = listaNinos.find((x) => x.id === kid);
+  const pideMens = !!(kidInfo && kidInfo.mens);
+
   const guardar = async () => {
-    const e = validarReporte(b);
+    const e = validarReporte(b, pideMens);
     if (e) return setErr(e);
     setErr('');
     setGuardando(true);
     try {
-      const r = await llamar(ses.url, { accion: 'reporteGuardar', token: ses.token, fecha: diaUsado, nino: kid, quien: yo.quien, reporte: paraEnviar(b), ...(enManana ? { turno: 'manana' } : {}) });
+      const r = await llamar(ses.url, { accion: 'reporteGuardar', token: ses.token, fecha: diaUsado, nino: kid, quien: yo.quien, reporte: paraEnviar(b, pideMens), ...(enManana ? { turno: 'manana' } : {}) });
       setReportes((m) => ({ ...(m || {}), [kid]: r.reporte }));
       const n = listaNinos.find((x) => x.id === kid);
       setAviso(`Guardado el reporte de ${n ? n.nombre : 'el niño'}.`);
@@ -477,6 +501,7 @@ export default function ReporteCasa({ urlLink = '' }) {
               setErr('');
             }}
             casa={titulo}
+            mens={pideMens}
           />
         )}
       </div>
@@ -484,7 +509,7 @@ export default function ReporteCasa({ urlLink = '' }) {
   );
 }
 
-function FormNino({ nombre, dia, b, setB, err, guardando, onGuardar, onVolver, casa }) {
+function FormNino({ nombre, dia, b, setB, err, guardando, onGuardar, onVolver, casa, mens }) {
   const c = b.puntos != null && !b.ausente ? colorDe(b.puntos) : null;
   const cambiar = (o) => setB({ ...b, ...o });
   const nums = useMemo(() => Array.from({ length: 11 }, (_, i) => 10 - i), []);
@@ -629,6 +654,56 @@ function FormNino({ nombre, dia, b, setB, err, guardando, onGuardar, onVolver, c
               </>
             )}
           </fieldset>
+          <fieldset className="enc-tarjeta enc-preg" id="rc-enfermo">
+            <legend>¿Estuvo enfermo?</legend>
+            <div className="enc-ops dos">
+              <button type="button" className="enc-op" id="rc-enfermo-no" aria-pressed={b.enfermo === 'no'} onClick={() => cambiar({ enfermo: 'no', sintomas: [], sintomaOtro: '' })}>
+                <span className="enc-radio" aria-hidden="true" />
+                No
+              </button>
+              <button type="button" className="enc-op" id="rc-enfermo-si" aria-pressed={b.enfermo === 'si'} onClick={() => cambiar({ enfermo: 'si' })}>
+                <span className="enc-radio" aria-hidden="true" />
+                Sí
+              </button>
+            </div>
+            {b.enfermo === 'si' && (
+              <>
+                <p className="enc-nota">¿Qué tuvo? Puedes escoger varias.</p>
+                <div className="enc-ops rc-sintomas" id="rc-sintomas">
+                  {SINTOMAS.map((x) => {
+                    const on = b.sintomas.includes(x);
+                    return (
+                      <button key={x} type="button" className="enc-op" aria-pressed={on} onClick={() => cambiar({ sintomas: on ? b.sintomas.filter((y) => y !== x) : [...b.sintomas, x], ...(x === 'Otro' && on ? { sintomaOtro: '' } : {}) })}>
+                        <span className="enc-check" aria-hidden="true" />
+                        {x}
+                      </button>
+                    );
+                  })}
+                </div>
+                {b.sintomas.includes('Otro') && (
+                  <label className="campo rc-otro">
+                    ¿Cuál?
+                    <input id="rc-sintoma-otro" value={b.sintomaOtro} maxLength={120} onChange={(e) => cambiar({ sintomaOtro: e.target.value })} />
+                  </label>
+                )}
+              </>
+            )}
+          </fieldset>
+          {mens && (
+            <fieldset className="enc-tarjeta enc-preg" id="rc-mens">
+              <legend>¿Tuvo la menstruación?</legend>
+              <div className="enc-ops dos">
+                <button type="button" className="enc-op" id="rc-mens-no" aria-pressed={b.menstruacion === 'no'} onClick={() => cambiar({ menstruacion: 'no' })}>
+                  <span className="enc-radio" aria-hidden="true" />
+                  No
+                </button>
+                <button type="button" className="enc-op" id="rc-mens-si" aria-pressed={b.menstruacion === 'si'} onClick={() => cambiar({ menstruacion: 'si' })}>
+                  <span className="enc-radio" aria-hidden="true" />
+                  Sí
+                </button>
+              </div>
+            </fieldset>
+          )}
           <fieldset className="enc-tarjeta enc-preg">
             <legend>¿Recibió ficha de la escuela?</legend>
             <div className="enc-ops dos">

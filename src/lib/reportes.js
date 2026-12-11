@@ -10,6 +10,7 @@ export const COLORES = [
 export const colorDe = (p) => COLORES.find((c) => p >= c.min) || COLORES[COLORES.length - 1];
 export const FICHAS = ['Muy leve', 'Leve', 'Grave', 'Muy grave'];
 export const MOTIVOS = ['Visita familiar', 'Hospital o cita médica', 'Salida autorizada', 'Otro'];
+export const SINTOMAS = ['Resfriado', 'Dolor de garganta', 'Dolor de barriga', 'Fiebre', 'Otro'];
 export const HORA_CIERRE = 9;
 
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -143,7 +144,7 @@ export function avisos(mapa, ninos, hoy, abiertos) {
   return out.sort((x, y) => orden[x.tipo] - orden[y.tipo]);
 }
 
-export function validarReporte(r) {
+export function validarReporte(r, pideMens = false) {
   if (r.ausente) return r.motivo && String(r.motivo).trim() ? '' : 'Escoge por qué no estuvo.';
   if (!(r.puntos >= 0 && r.puntos <= 10)) return 'Pon los puntos del día.';
   if (r.puntos < 10 && !String(r.porque || '').trim()) return 'Escribe por qué perdió puntos.';
@@ -157,19 +158,39 @@ export function validarReporte(r) {
     if (!/^\d\d:\d\d$/.test(String(r.salidaDesde || ''))) return 'Pon la hora en que salió.';
     if (r.salidaHasta && r.salidaHasta < r.salidaDesde) return 'La hora en que volvió es antes de la hora en que salió.';
   }
+  if (r.enfermo !== 'si' && r.enfermo !== 'no') return 'Contesta si estuvo enfermo.';
+  if (r.enfermo === 'si') {
+    if (!r.sintomas.length) return 'Escoge qué tuvo.';
+    if (r.sintomas.includes('Otro') && !String(r.sintomaOtro || '').trim()) return 'Escribe qué otra cosa tuvo.';
+  }
+  if (pideMens && r.menstruacion !== 'si' && r.menstruacion !== 'no') return 'Contesta si tuvo la menstruación.';
   return '';
 }
+
+export function textoSalud(r) {
+  if (!r || r.enfermo !== 'si') return r && r.enfermo === 'no' ? 'No' : '';
+  const l = (r.sintomas || []).map((x) => (x === 'Otro' && r.sintomaOtro ? `Otro: ${r.sintomaOtro}` : x));
+  return `Sí${l.length ? `: ${l.join(', ')}` : ''}`;
+}
+
+export const textoMens = (r) => (r && r.menstruacion === 'si' ? 'Sí' : r && r.menstruacion === 'no' ? 'No' : '');
 
 export function textoSalida(s) {
   if (!s || !s.motivo) return '';
   return `${s.motivo}, desde las ${s.desde}${s.hasta ? ` hasta las ${s.hasta}` : ''}`;
 }
 
-export function paraEnviar(r) {
+export function paraEnviar(r, pideMens = false) {
   if (r.ausente) return { ausente: true, motivo: r.motivo === 'Otro' ? `Otro: ${String(r.otroMotivo || '').trim()}`.replace(/: $/, '') : r.motivo };
   const out = { puntos: r.puntos, porque: r.puntos < 10 ? r.porque : '', positivo: r.positivo, negativo: r.negativo, observacion: r.observacion, ficha: r.tieneFicha ? r.ficha : '' };
   if (r.puntos < 2) out.motivoRojo = r.motivoRojo;
   if (r.salio) out.salida = { motivo: r.salidaMotivo === 'Otro' ? `Otro: ${String(r.salidaOtro || '').trim()}` : r.salidaMotivo, desde: r.salidaDesde, hasta: r.salidaHasta || '' };
+  out.enfermo = r.enfermo;
+  if (r.enfermo === 'si') {
+    out.sintomas = SINTOMAS.filter((x) => r.sintomas.includes(x));
+    if (out.sintomas.includes('Otro')) out.sintomaOtro = String(r.sintomaOtro || '').trim();
+  }
+  if (pideMens) out.menstruacion = r.menstruacion;
   return out;
 }
 
@@ -191,7 +212,11 @@ export function borradorDe(r) {
       salidaMotivo: '',
       salidaOtro: '',
       salidaDesde: '',
-      salidaHasta: ''
+      salidaHasta: '',
+      enfermo: '',
+      sintomas: [],
+      sintomaOtro: '',
+      menstruacion: ''
     };
   if (r.ausente) {
     const m = String(r.motivo || '');
@@ -214,7 +239,11 @@ export function borradorDe(r) {
     salidaMotivo: sm ? (smConocido ? sm : 'Otro') : '',
     salidaOtro: sm && !smConocido ? sm.replace(/^Otro:\s*/, '') : '',
     salidaDesde: r.salida ? r.salida.desde || '' : '',
-    salidaHasta: r.salida ? r.salida.hasta || '' : ''
+    salidaHasta: r.salida ? r.salida.hasta || '' : '',
+    enfermo: r.enfermo || '',
+    sintomas: r.enfermo === 'si' ? (r.sintomas || []).filter((x) => SINTOMAS.includes(x)) : [],
+    sintomaOtro: r.sintomaOtro || '',
+    menstruacion: r.menstruacion || ''
   };
 }
 
@@ -353,6 +382,8 @@ export function filasExcel(lista, nombreDe) {
       r.observacion || '',
       r.motivoRojo || '',
       textoSalida(r.salida),
+      r.ausente ? '' : textoSalud(r),
+      r.ausente ? '' : textoMens(r),
       r.ficha || '',
       r.quien || ''
     ];
@@ -371,6 +402,8 @@ export const COLUMNAS_EXCEL = [
   { t: 'Observaciones', w: 40 },
   { t: 'Motivo del rojo', w: 40 },
   { t: 'Salió de la casa', w: 30 },
+  { t: '¿Estuvo enfermo?', w: 30 },
+  { t: 'Menstruación', w: 13 },
   { t: 'Ficha de la escuela', w: 14 },
   { t: 'Llenó', w: 18 }
 ];

@@ -23,7 +23,7 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
     ['Ari S.', 'Casa Esther'],
     ['Zari S.', '']
   ])
-    kids[n] = S.call({ accion: 'guardar', token: T, nino: { nombre: n, casa: c } }).nino.id;
+    kids[n] = S.call({ accion: 'guardar', token: T, nino: { nombre: n, casa: c, sexo: n === 'Valentina C.' ? 'F' : n === 'Ari S.' ? 'F' : '', nacimiento: n === 'Ari S.' ? '2024-02-01' : '' } }).nino.id;
   S.call({
     accion: 'guardarConfig',
     token: T,
@@ -202,6 +202,17 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   await c.click('#rc-guardar');
   ok(/tipo de ficha/.test(await c.textContent('#rc-error')), 'pide tipo de ficha');
   await c.click('#rc-fichas .enc-op:has-text("Leve"):not(:has-text("Muy"))');
+  await c.click('#rc-guardar');
+  ok(/si estuvo enfermo/.test(await c.textContent('#rc-error')), 'pide si estuvo enfermo');
+  ok(!(await c.$('#rc-mens')), 'a un niño no le pregunta la menstruación');
+  await c.click('#rc-enfermo-si');
+  await c.click('#rc-guardar');
+  ok(/Escoge qué tuvo/.test(await c.textContent('#rc-error')), 'si estuvo enfermo pide qué tuvo');
+  await c.click('#rc-sintomas .enc-op:has-text("Fiebre")');
+  await c.click('#rc-sintomas .enc-op:has-text("Otro")');
+  await c.click('#rc-guardar');
+  ok(/otra cosa tuvo/.test(await c.textContent('#rc-error')), 'Otro pide cuál');
+  await c.fill('#rc-sintoma-otro', 'Tos');
   await c.screenshot({ path: path.join(SALIDA, 'rc-form.png'), fullPage: true });
   await c.click('#rc-guardar');
   await c.waitForSelector('#rc-hechos');
@@ -227,16 +238,22 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   await c.click('#rc-salida-motivos .enc-op:has-text("Visita familiar")');
   await c.fill('#rc-salida-desde', '14:00');
   await c.fill('#rc-salida-hasta', '17:30');
+  await c.click('#rc-enfermo-no');
+  await c.click('#rc-guardar');
+  ok(/menstruación/.test(await c.textContent('#rc-error')), 'a una niña sin fecha de nacimiento le pide la menstruación');
+  await c.click('#rc-mens-si');
   await c.screenshot({ path: path.join(SALIDA, 'rc-rojo.png'), fullPage: true });
   await c.click('#rc-guardar');
   await c.waitForSelector('#rc-hechos');
   const filaV = S.call({ accion: 'reportesVer', token: T }).reportes.find((x) => x.fecha === hoy && x.nino === kids['Valentina C.']);
   ok(filaV && filaV.motivoRojo === 'Se peleó fuerte en la escuela y rompió una ventana' && filaV.salida.motivo === 'Visita familiar' && filaV.salida.hasta === '17:30', 'guardó motivo del rojo y salida por horas');
+  ok(filaV.enfermo === 'no' && filaV.menstruacion === 'si', 'guardó no enferma y menstruación');
   await c.click(`.rc-kid[data-id="${kids['Valentina C.']}"]`);
   ok((await c.inputValue('#rc-salida-desde')) === '14:00' && (await c.inputValue('#rc-motivo-rojo')).includes('ventana'), 'al corregir trae la salida y el motivo del rojo');
   await c.click('#rc-volver');
   await c.click(`.rc-kid[data-id="${kids['Joel P.']}"]`);
   ok((await c.inputValue('#rc-positivo')) === 'Ayudó en la cocina', 'se puede corregir y trae lo guardado');
+  ok((await c.getAttribute('#rc-enfermo-si', 'aria-pressed')) === 'true' && (await c.inputValue('#rc-sintoma-otro')) === 'Tos', 'al corregir trae lo de enfermo');
   await c.click('#rc-volver');
   await c.click('#rc-semana-2');
   await c.waitForSelector('#rc-tabla');
@@ -278,6 +295,7 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   await c.fill('#rc-porque', 'Lloró');
   await c.fill('#rc-positivo', 'Comió todo');
   await c.fill('#rc-negativo', 'No durmió siesta');
+  await c.click('#rc-enfermo-no');
   await c.click('#rc-guardar');
   await c.waitForSelector('#rc-hechos');
   ok(/1 de 2/.test(await c.textContent('#rc-hechos')), 'guardó el reporte de la mañana');
@@ -352,7 +370,20 @@ const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
   await q.waitForSelector('.rp-modal');
   const tm = await q.textContent('.rp-modal');
   ok(/Motivo del rojo: Se peleó fuerte/.test(tm) && /Salió de la casa: Visita familiar, desde las 14:00 hasta las 17:30/.test(tm), 'el reporte muestra motivo del rojo y salida');
+  ok(/¿Estuvo enfermo\? No/.test(tm) && /Menstruación: Sí/.test(tm), 'el reporte muestra enfermo y menstruación');
   await q.keyboard.press('Escape');
+  await q.click(`.rp-card[data-casa="Casa 1"] .rp-chip:has-text("Joel")`);
+  await q.waitForSelector('.rp-modal');
+  ok(/¿Estuvo enfermo\? Sí: Fiebre, Otro: Tos/.test(await q.textContent('.rp-modal')), 'muestra qué tuvo');
+  await q.keyboard.press('Escape');
+  await q.click('#rp-tab-nino');
+  await q.selectOption('#rp-nino', kids['Joel P.']);
+  await q.click('[data-filtro="salud"]');
+  ok(/Enfermo: Fiebre, Otro: Tos/.test(await q.textContent('#rp-lista')), 'filtro Enfermos en Por niño');
+  await q.selectOption('#rp-nino', kids['Valentina C.']);
+  await q.click('[data-filtro="menstruacion"]');
+  ok(/Tuvo la menstruación/.test(await q.textContent('#rp-lista')), 'filtro Menstruación en Por niño');
+  await q.click('#rp-tab-hoy');
   await q.screenshot({ path: path.join(SALIDA, 'rp-psico.png'), fullPage: true });
   S.call({ accion: 'guardarClaveReporte', token: T, rol: 'reportes', clave: 'PSI2' });
   await q.click('#rp-actualizar');

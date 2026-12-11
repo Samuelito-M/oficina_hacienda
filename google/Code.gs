@@ -1,4 +1,4 @@
-const VERSION = 18;
+const VERSION = 19;
 const HOJA = 'Ninos';
 const HOJA_FOTOS = 'Fotos';
 const HOJA_CASAS = 'Casas';
@@ -26,9 +26,11 @@ const MAX_ENCUESTA = 45000;
 const MAX_ENCUESTAS = 200;
 const MAX_RESPUESTAS = 1000;
 const HOJA_REPORTES = 'Reportes diarios';
-const COLUMNAS_REPORTES = ['fecha', 'nino', 'nombre', 'casa', 'puntos', 'color', 'porque', 'positivo', 'negativo', 'observacion', 'ficha', 'ausente', 'motivo', 'quien', 'guardado', 'motivo_rojo', 'salida_motivo', 'salida_desde', 'salida_hasta', 'turno'];
+const COLUMNAS_REPORTES = ['fecha', 'nino', 'nombre', 'casa', 'puntos', 'color', 'porque', 'positivo', 'negativo', 'observacion', 'ficha', 'ausente', 'motivo', 'quien', 'guardado', 'motivo_rojo', 'salida_motivo', 'salida_desde', 'salida_hasta', 'turno', 'enfermo', 'enfermedad', 'enfermedad_otro', 'menstruacion'];
 const CASAS_REPORTE = ['Casa 1', 'Casa 2', 'Casa 3', 'Casa 4', 'Casa Esther'];
 const FICHAS_REPORTE = ['Muy leve', 'Leve', 'Grave', 'Muy grave'];
+const SINTOMAS_REPORTE = ['Resfriado', 'Dolor de garganta', 'Dolor de barriga', 'Fiebre', 'Otro'];
+const EDAD_MENSTRUACION = 9;
 const HORA_CIERRE = 9;
 const CLAVES_ROL = { casas: 'CLAVE_CASAS', reportes: 'CLAVE_REPORTES' };
 const DIAS_REPORTES_DEFECTO = 70;
@@ -224,6 +226,8 @@ const ERRORES_REPORTE = {
   'reporte-rojo': 'Escribe el motivo del rojo: qué pasó y por qué bajó tanto.',
   'reporte-salida': 'Escoge por qué salió de la casa y desde qué hora.',
   'reporte-semana': 'Esa semana no se puede ver.',
+  'reporte-enfermo': 'Escoge qué tuvo. Si escoges Otro, escribe cuál.',
+  'reporte-menstruacion': 'Contesta si tuvo la menstruación.',
   'reporte-manana': 'El reporte de la mañana se puede llenar hasta las 4:00 de la tarde del mismo día.',
   'reporte-manana-nino': 'Ese niño no está en la lista del turno de la mañana. Recarga la página.',
   'reporte-ajustes': 'No se pudieron guardar las personas fijas.',
@@ -1343,8 +1347,18 @@ function ninosParaReporte() {
       return f[m.id] && f[m.casa];
     })
     .map(function (f) {
-      return { id: f[m.id], nombre: f[m.nombre], casa: f[m.casa] };
+      return { id: f[m.id], nombre: f[m.nombre], casa: f[m.casa], mens: pideMenstruacion(f[m.sexo], f[m.nacimiento]) };
     });
+}
+
+function pideMenstruacion(sexo, nacimiento) {
+  if (sexoValido(sexo) !== 'F') return false;
+  const x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(nacimiento || '').trim());
+  if (!x) return true;
+  const hoy = ahoraEc().fecha.split('-').map(Number);
+  let edad = hoy[0] - Number(x[1]);
+  if (hoy[1] < Number(x[2]) || (hoy[1] === Number(x[2]) && hoy[2] < Number(x[3]))) edad--;
+  return edad >= EDAD_MENSTRUACION;
 }
 
 function casasDeNinos(ninos) {
@@ -1420,7 +1434,7 @@ function ninosTodos() {
       return f[m.id];
     })
     .map(function (f) {
-      return { id: f[m.id], nombre: f[m.nombre], casa: f[m.casa] || '' };
+      return { id: f[m.id], nombre: f[m.nombre], casa: f[m.casa] || '', mens: pideMenstruacion(f[m.sexo], f[m.nacimiento]) };
     });
 }
 
@@ -1520,7 +1534,7 @@ function reporteInicio() {
           cierre: HORA_CIERRE_MANANA,
           abierta: mananaAbierta(),
           ninos: manana.map(function (n) {
-            return { id: n.id, nombre: n.nombre };
+            return { id: n.id, nombre: n.nombre, mens: n.mens };
           })
         }
       : null,
@@ -1532,7 +1546,7 @@ function reporteInicio() {
             return n.casa === c;
           })
           .map(function (n) {
-            return { id: n.id, nombre: n.nombre };
+            return { id: n.id, nombre: n.nombre, mens: n.mens };
           })
       };
     })
@@ -1557,6 +1571,17 @@ function aReporte(o) {
   });
   if (o.motivo_rojo) r.motivoRojo = o.motivo_rojo;
   if (o.salida_motivo) r.salida = { motivo: o.salida_motivo, desde: o.salida_desde || '', hasta: o.salida_hasta || '' };
+  if (o.enfermo === 'si' || o.enfermo === 'no') r.enfermo = o.enfermo;
+  if (o.enfermo === 'si') {
+    r.sintomas = String(o.enfermedad || '')
+      .split(',')
+      .map(function (x) {
+        return x.trim();
+      })
+      .filter(Boolean);
+    if (o.enfermedad_otro) r.sintomaOtro = o.enfermedad_otro;
+  }
+  if (o.menstruacion === 'si' || o.menstruacion === 'no') r.menstruacion = o.menstruacion;
   return r;
 }
 
@@ -1620,7 +1645,7 @@ function guardarReporte(d, rol) {
   const r = d.reporte && typeof d.reporte === 'object' ? d.reporte : {};
   const quien = texto(d.quien, 60);
   if (!quien) throw new Error('reporte-quien');
-  const o = { fecha: fecha, nino: nino.id, nombre: nino.nombre, casa: nino.casa, puntos: '', color: '', porque: '', positivo: '', negativo: '', observacion: '', ficha: '', ausente: '', motivo: '', quien: quien, guardado: new Date().toISOString(), motivo_rojo: '', salida_motivo: '', salida_desde: '', salida_hasta: '', turno: turno };
+  const o = { fecha: fecha, nino: nino.id, nombre: nino.nombre, casa: nino.casa, puntos: '', color: '', porque: '', positivo: '', negativo: '', observacion: '', ficha: '', ausente: '', motivo: '', quien: quien, guardado: new Date().toISOString(), motivo_rojo: '', salida_motivo: '', salida_desde: '', salida_hasta: '', turno: turno, enfermo: '', enfermedad: '', enfermedad_otro: '', menstruacion: '' };
   if (turno === 'manana') o.casa = CASA_MANANA;
   if (r.ausente) {
     o.ausente = 'si';
@@ -1652,6 +1677,24 @@ function guardarReporte(d, rol) {
       o.salida_hasta = esHora(sa.hasta) ? String(sa.hasta) : '';
       if (!o.salida_motivo || !o.salida_desde) throw new Error('reporte-salida');
     }
+    if (r.enfermo === 'si' || r.enfermo === 'no') {
+      o.enfermo = r.enfermo;
+      if (r.enfermo === 'si') {
+        const lista = Array.isArray(r.sintomas) ? r.sintomas.map(String) : [];
+        const sint = SINTOMAS_REPORTE.filter(function (x) {
+          return lista.indexOf(x) >= 0;
+        });
+        if (!sint.length || sint.length !== lista.length) throw new Error('reporte-enfermo');
+        o.enfermedad = sint.join(', ');
+        if (sint.indexOf('Otro') >= 0) {
+          o.enfermedad_otro = texto(r.sintomaOtro, 120);
+          if (!o.enfermedad_otro) throw new Error('reporte-enfermo');
+        }
+      }
+    } else if (r.enfermo != null && r.enfermo !== '') throw new Error('reporte-enfermo');
+    if (r.menstruacion === 'si' || r.menstruacion === 'no') {
+      if (nino.mens) o.menstruacion = r.menstruacion;
+    } else if (r.menstruacion != null && r.menstruacion !== '') throw new Error('reporte-menstruacion');
   }
   const h = hojaReportes();
   const m = mapa(h, COLUMNAS_REPORTES);

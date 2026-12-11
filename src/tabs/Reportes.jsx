@@ -8,6 +8,8 @@ import {
   COLUMNAS_EXCEL,
   avisos,
   textoSalida,
+  textoSalud,
+  textoMens,
   bonita,
   clave,
   colorDe,
@@ -38,6 +40,8 @@ const FILTROS = [
   ['observacion', 'Observaciones'],
   ['motivoRojo', 'Motivo del rojo'],
   ['salida', 'Salidas'],
+  ['salud', 'Enfermos'],
+  ['menstruacion', 'Menstruación'],
   ['ficha', 'Fichas de la escuela']
 ];
 const SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -116,6 +120,16 @@ function Tarjeta({ d, r, onBorrar }) {
           {r.salida && (
             <p>
               <b>Salió de la casa:</b> {textoSalida(r.salida)}
+            </p>
+          )}
+          {r.enfermo && (
+            <p className={r.enfermo === 'si' ? 'rp-salud' : undefined}>
+              <b>¿Estuvo enfermo?</b> {textoSalud(r)}
+            </p>
+          )}
+          {r.menstruacion && (
+            <p>
+              <b>Menstruación:</b> {textoMens(r)}
             </p>
           )}
         </>
@@ -636,7 +650,22 @@ export default function Reportes({ url, token, onSinSesion, puedeBorrar = false,
         if (!g || g.l !== lu) grupos.push((g = { l: lu, items: [] }));
         g.items.push(it);
       }
-      const texto = (r) => (filtro === 'ficha' ? (r.ficha ? `Ficha ${r.ficha.toLowerCase()}` : '') : filtro === 'salida' ? textoSalida(r.salida) : r[filtro] || '');
+      const texto = (r) =>
+        filtro === 'ficha'
+          ? r.ficha
+            ? `Ficha ${r.ficha.toLowerCase()}`
+            : ''
+          : filtro === 'salida'
+            ? textoSalida(r.salida)
+            : filtro === 'salud'
+              ? r.enfermo === 'si'
+                ? `Enfermo: ${textoSalud(r).replace(/^Sí: /, '')}`
+                : ''
+              : filtro === 'menstruacion'
+                ? r.menstruacion === 'si'
+                  ? 'Tuvo la menstruación'
+                  : ''
+                : r[filtro] || '';
       const meses = Array.from({ length: 12 }, (_, i) => {
         const d = parseDia(`${hoy.slice(0, 7)}-01`);
         d.setMonth(d.getMonth() - i);
