@@ -4,6 +4,7 @@ import App from './App.jsx';
 import EncuestaPublica from './components/EncuestaPublica.jsx';
 import ReporteCasa from './components/ReporteCasa.jsx';
 import ReportesSolo from './components/ReportesSolo.jsx';
+import Actualizador from './components/Actualizador.jsx';
 import { leerConexion } from './lib/ninos.js';
 import { leerAppReporte, leerLinkReporte, modoGuardado, ponerManifest, prepararIcono } from './lib/reportes.js';
 import './styles.css';
@@ -51,7 +52,10 @@ function pantalla() {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <Protector>{pantalla()}</Protector>
+    <Protector>
+      {pantalla()}
+      <Actualizador />
+    </Protector>
   </StrictMode>
 );
 

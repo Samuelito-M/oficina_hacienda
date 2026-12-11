@@ -11,6 +11,7 @@ import Control from './tabs/Control.jsx';
 import Inicio from './tabs/Inicio.jsx';
 import ReportesOficina from './tabs/ReportesOficina.jsx';
 import Seccion from './components/Seccion.jsx';
+import { VERSION } from './version.js';
 import Asistente from './components/Asistente.jsx';
 import { leerItemsPdf, analizarHorario, HorarioError } from './lib/horario.js';
 import { leerGrillaExcel, analizarHorarioExcel } from './lib/horarioExcel.js';
@@ -29,7 +30,6 @@ import { recordarModo } from './lib/reportes.js';
 
 const TABS = ['inicio', 'acuerdos', 'casas', 'menu', 'ninos', 'reportes', 'horario', 'control'];
 const DIC_KEY = 'oficina-hacienda.diccionario.v1';
-const VERSION = '2.7';
 
 function leerTab() {
   const h = (location.hash || '').replace('#', '');
